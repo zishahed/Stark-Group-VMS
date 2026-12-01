@@ -66,7 +66,7 @@ Use **separate Neon databases or branches for development and production**, espe
 
 ## Step 3: Environment variables
 
-Place these in your local shell or IDE run configuration:
+Copy `backend/.env.example` to `backend/.env` and fill in the values without surrounding quotes, or set them in your local shell or IDE run configuration. Spring Boot loads the optional `.env` file as properties when launched from the `backend` directory; quoted values are treated literally.
 
 ```bash
 export DB_URL='jdbc:postgresql://ep-...region.aws.neon.tech:5432/neondb?sslmode=verify-full'
