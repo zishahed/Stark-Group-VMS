@@ -58,7 +58,7 @@ Requires a Java 21 JDK (backend), a currently supported Flutter SDK (frontend), 
 
 1. Create a Neon project and a PostgreSQL database.
 2. Neon Console > **Connect** > choose **direct** connection (disable the pooler). This starter uses a maximum of five Hikari connections, and Flyway migrations work best over direct connections.
-3. Copy the hostname, database, user, password into environment variables; **do not paste the full `postgresql://...` URL into Spring JDBC's `DB_HOST`**.
+3. Use the connection details to set `DB_URL` to a JDBC URL such as `jdbc:postgresql://<host>:5432/<database>?sslmode=verify-full`; set the username and password separately.
 4. The JDBC URL uses `sslmode=verify-full` with Java's TLS trust store. Neon uses trusted TLS certificates. Your runtime must contain CA certificates.
 5. On first Spring Boot start, Flyway runs `V1__init.sql` to create the `app_users`, `vehicles`, and index structures; Hibernate verifies the schema.
 
@@ -69,13 +69,11 @@ Use **separate Neon databases or branches for development and production**, espe
 Place these in your local shell or IDE run configuration:
 
 ```bash
-export DB_HOST='ep-...region.aws.neon.tech'
-export DB_PORT=5432
-export DB_NAME='neondb'
-export DB_USER='neondb_owner'
+export DB_URL='jdbc:postgresql://ep-...region.aws.neon.tech:5432/neondb?sslmode=verify-full'
+export DB_USERNAME='neondb_owner'
 export DB_PASSWORD='your-neon-password'
-export JWT_SECRET_BASE64="$(openssl rand -base64 32)"
-export ALLOWED_ORIGINS='http://localhost:3000'
+export JWT_SECRET="$(openssl rand -base64 32)"
+export CORS_ALLOWED_ORIGINS='http://localhost:3000'
 
 # Optional mock data, on your *development* database only:
 export SPRING_PROFILES_ACTIVE=dev
@@ -153,8 +151,8 @@ Errors: `400` invalid form, `401` missing/invalid credentials, `403` restricted 
 
 - Dashboard > New > **Web Service**, link your existing GitHub monorepo.
 - Runtime: **Docker**, root directory `backend`, Dockerfile `Dockerfile`.
-- Add environment variables in Render dashboard: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET_BASE64`, `ALLOWED_ORIGINS`.
-- `ALLOWED_ORIGINS=https://your-site.netlify.app` (add any custom domain comma-separated). Do not use a wildcard in production.
+- Add environment variables in Render dashboard: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`.
+- Set `DB_URL` to a JDBC URL (`jdbc:postgresql://...`) and `CORS_ALLOWED_ORIGINS` to `https://your-site.netlify.app` (add any custom domain comma-separated). Do not use a wildcard in production.
 - Leave `SPRING_PROFILES_ACTIVE`, `VMS_DEMO_EMAIL`, and `VMS_DEMO_PASSWORD` **unset** in Render.
 - Set health check path `/api/v1/health`.
 - The application binds to `PORT` supplied by Render (fallback 8080), listening on `0.0.0.0`.
@@ -167,7 +165,7 @@ The Render URL is **public**. This is expected. Authentication + authorization p
 - `netlify.toml` specifies `base = frontend`, build via `scripts/build_flutter_web.sh`, and `publish = build/web`.
 - Add Netlify environment variable `API_BASE_URL=https://your-render-service.onrender.com` (no trailing slash needed).
 - Netlify fetches a Flutter SDK during the build if one is not installed. This makes builds slower; a CI pipeline caching Flutter is a worthwhile later optimization.
-- Set `ALLOWED_ORIGINS` on Render to your exact final Netlify HTTPS site hostname and redeploy the backend.
+- Set `CORS_ALLOWED_ORIGINS` on Render to your exact final Netlify HTTPS site hostname and redeploy the backend.
 
 Do not add database passwords or JWT secrets to Netlify environment variables; Netlify front-end build values are not secrets.
 

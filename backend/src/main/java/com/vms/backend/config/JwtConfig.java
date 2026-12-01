@@ -20,7 +20,7 @@ public class JwtConfig {
     SecretKey jwtKey(@Value("${vms.jwt.secret-base64}") String raw) {
         byte[] bytes = Base64.getDecoder().decode(raw);
         if (bytes.length < 32) {
-            throw new IllegalStateException("JWT_SECRET_BASE64 must contain at least 32 random bytes");
+            throw new IllegalStateException("JWT_SECRET must contain at least 32 random bytes");
         }
         return new SecretKeySpec(bytes, "HmacSHA256");
     }
