@@ -1,0 +1,4 @@
+# Environment files may contain credentials; keep example templates trackable.
+.env
+.env.*
+!.env.example
