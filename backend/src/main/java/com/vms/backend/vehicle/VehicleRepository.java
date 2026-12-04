@@ -3,6 +3,8 @@ package com.vms.backend.vehicle;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,6 +15,14 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     boolean existsByNumberPlateAndDeletedFalse(String plate);
     boolean existsByNumberPlateAndDeletedFalseAndIdNot(String plate, UUID id);
     Optional<Vehicle> findByIdAndOwnerIdAndDeletedFalse(UUID id, UUID ownerId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT v FROM Vehicle v
+        WHERE v.id = :id AND v.ownerId = :ownerId AND v.deleted = false
+        """)
+    Optional<Vehicle> findOwnedForUpdate(
+        @Param("id") UUID id,
+        @Param("ownerId") UUID ownerId);
     List<Vehicle> findAllByOwnerIdAndDeletedFalseOrderByVehicleNameAsc(UUID ownerId);
     long countByOwnerIdAndDeletedFalse(UUID ownerId);
     long countByOwnerIdAndDeletedFalseAndStatus(UUID ownerId, VehicleStatus status);

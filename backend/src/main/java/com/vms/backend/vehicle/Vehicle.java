@@ -43,6 +43,9 @@ public class Vehicle {
     @Enumerated(EnumType.STRING)
     @Column(name = "vehicle_status", nullable = false, length = 30)
     private VehicleStatus status;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pre_maintenance_status", length = 30)
+    private VehicleStatus preMaintenanceStatus;
     @Column(name = "assigned_depot", nullable = false, length = 100)
     private String assignedDepot;
     @Column(name = "manufacture_year", nullable = false)
@@ -69,6 +72,9 @@ public class Vehicle {
         this.engineCc = data.engineCc();
         this.vehicleType = data.vehicleType();
         this.fuelType = data.fuelType();
+        if (data.status() != VehicleStatus.MAINTENANCE) {
+            preMaintenanceStatus = null;
+        }
         this.status = data.status();
         this.assignedDepot = data.assignedDepot().trim();
         this.manufactureYear = data.manufactureYear();
@@ -76,6 +82,20 @@ public class Vehicle {
     }
 
     public void softDelete() { this.deleted = true; }
+    public void beginMaintenance() {
+        if (status != VehicleStatus.MAINTENANCE) {
+            preMaintenanceStatus = status;
+            status = VehicleStatus.MAINTENANCE;
+        }
+    }
+
+    public void restoreStatusAfterMaintenance() {
+        if (status == VehicleStatus.MAINTENANCE && preMaintenanceStatus != null) {
+            status = preMaintenanceStatus;
+            preMaintenanceStatus = null;
+        }
+    }
+
     @PrePersist void beforeInsert() { createdAt = Instant.now(); updatedAt = createdAt; }
     @PreUpdate void beforeUpdate() { updatedAt = Instant.now(); }
 
@@ -91,6 +111,7 @@ public class Vehicle {
     public VehicleType getVehicleType() { return vehicleType; }
     public FuelType getFuelType() { return fuelType; }
     public VehicleStatus getStatus() { return status; }
+    public VehicleStatus getPreMaintenanceStatus() { return preMaintenanceStatus; }
     public String getAssignedDepot() { return assignedDepot; }
     public int getManufactureYear() { return manufactureYear; }
     public String getNotes() { return notes; }

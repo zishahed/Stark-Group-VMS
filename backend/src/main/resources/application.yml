@@ -16,7 +16,7 @@ spring:
     hibernate:
       ddl-auto: validate
   flyway:
-    enabled: true
+    enabled: ${SPRING_FLYWAY_ENABLED:false}
   servlet:
     multipart:
       max-file-size: 15MB

@@ -114,6 +114,144 @@ class VehiclePage {
   );
 }
 
+enum MaintenanceType {
+  routineService,
+  engineRepair,
+  oilChange,
+  tyreReplacement,
+  brakeService,
+  batteryReplacement,
+  electricalRepair,
+  inspection,
+  other;
+
+  String get apiValue => switch (this) {
+    MaintenanceType.routineService => 'ROUTINE_SERVICE',
+    MaintenanceType.engineRepair => 'ENGINE_REPAIR',
+    MaintenanceType.oilChange => 'OIL_CHANGE',
+    MaintenanceType.tyreReplacement => 'TYRE_REPLACEMENT',
+    MaintenanceType.brakeService => 'BRAKE_SERVICE',
+    MaintenanceType.batteryReplacement => 'BATTERY_REPLACEMENT',
+    MaintenanceType.electricalRepair => 'ELECTRICAL_REPAIR',
+    MaintenanceType.inspection => 'INSPECTION',
+    MaintenanceType.other => 'OTHER',
+  };
+
+  String get label => switch (this) {
+    MaintenanceType.routineService => 'Routine service',
+    MaintenanceType.engineRepair => 'Engine repair',
+    MaintenanceType.oilChange => 'Oil change',
+    MaintenanceType.tyreReplacement => 'Tyre replacement',
+    MaintenanceType.brakeService => 'Brake service',
+    MaintenanceType.batteryReplacement => 'Battery replacement',
+    MaintenanceType.electricalRepair => 'Electrical repair',
+    MaintenanceType.inspection => 'Inspection',
+    MaintenanceType.other => 'Other',
+  };
+
+  static MaintenanceType fromApi(String value) => switch (value) {
+    'ROUTINE_SERVICE' => MaintenanceType.routineService,
+    'ENGINE_REPAIR' => MaintenanceType.engineRepair,
+    'OIL_CHANGE' => MaintenanceType.oilChange,
+    'TYRE_REPLACEMENT' => MaintenanceType.tyreReplacement,
+    'BRAKE_SERVICE' => MaintenanceType.brakeService,
+    'BATTERY_REPLACEMENT' => MaintenanceType.batteryReplacement,
+    'ELECTRICAL_REPAIR' => MaintenanceType.electricalRepair,
+    'INSPECTION' => MaintenanceType.inspection,
+    'OTHER' => MaintenanceType.other,
+    _ => throw FormatException('Unknown maintenance type: $value'),
+  };
+}
+
+enum MaintenanceStatus {
+  scheduled,
+  inProgress,
+  completed,
+  cancelled;
+
+  String get apiValue => switch (this) {
+    MaintenanceStatus.scheduled => 'SCHEDULED',
+    MaintenanceStatus.inProgress => 'IN_PROGRESS',
+    MaintenanceStatus.completed => 'COMPLETED',
+    MaintenanceStatus.cancelled => 'CANCELLED',
+  };
+
+  String get label => switch (this) {
+    MaintenanceStatus.scheduled => 'Scheduled',
+    MaintenanceStatus.inProgress => 'In progress',
+    MaintenanceStatus.completed => 'Completed',
+    MaintenanceStatus.cancelled => 'Cancelled',
+  };
+
+  static MaintenanceStatus fromApi(String value) => switch (value) {
+    'SCHEDULED' => MaintenanceStatus.scheduled,
+    'IN_PROGRESS' => MaintenanceStatus.inProgress,
+    'COMPLETED' => MaintenanceStatus.completed,
+    'CANCELLED' => MaintenanceStatus.cancelled,
+    _ => throw FormatException('Unknown maintenance status: $value'),
+  };
+}
+
+class MaintenanceRecord {
+  final String id;
+  final String vehicleId;
+  final String vehicleName;
+  final String numberPlate;
+  final MaintenanceType maintenanceType;
+  final DateTime serviceDate;
+  final DateTime? completedDate;
+  final String? cost;
+  final String workshop;
+  final int? odometerKm;
+  final MaintenanceStatus maintenanceStatus;
+  final DateTime? nextServiceDate;
+  final String notes;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  const MaintenanceRecord({
+    required this.id,
+    required this.vehicleId,
+    required this.vehicleName,
+    required this.numberPlate,
+    required this.maintenanceType,
+    required this.serviceDate,
+    required this.completedDate,
+    required this.cost,
+    required this.workshop,
+    required this.odometerKm,
+    required this.maintenanceStatus,
+    required this.nextServiceDate,
+    required this.notes,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory MaintenanceRecord.fromJson(
+    Map<String, dynamic> json,
+  ) => MaintenanceRecord(
+    id: json['id'] as String,
+    vehicleId: json['vehicleId'] as String,
+    vehicleName: json['vehicleName'] as String,
+    numberPlate: json['numberPlate'] as String,
+    maintenanceType: MaintenanceType.fromApi(json['maintenanceType'] as String),
+    serviceDate: DateTime.parse(json['serviceDate'] as String),
+    completedDate: DateTime.tryParse((json['completedDate'] as String?) ?? ''),
+    cost: json['cost']?.toString(),
+    workshop: json['workshop'] as String,
+    odometerKm: json['odometerKm'] as int?,
+    maintenanceStatus: MaintenanceStatus.fromApi(
+      json['maintenanceStatus'] as String,
+    ),
+    nextServiceDate: DateTime.tryParse(
+      (json['nextServiceDate'] as String?) ?? '',
+    ),
+    notes: (json['notes'] as String?) ?? '',
+    createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? ''),
+    updatedAt: DateTime.tryParse((json['updatedAt'] as String?) ?? ''),
+  );
+}
+
 enum VehicleDocumentType {
   registration,
   taxToken,
@@ -263,9 +401,12 @@ class FleetSummary {
 }
 
 class ApiClient {
-  final http.Client _http = createApiHttpClient();
+  final http.Client _http;
   String? token;
   Future<AuthSession?>? _refreshInProgress;
+
+  ApiClient({http.Client? httpClient})
+    : _http = httpClient ?? createApiHttpClient();
 
   Future<dynamic> _request(
     String method,
@@ -320,6 +461,7 @@ class ApiClient {
         'GET' => await _http.get(uri, headers: headers),
         'POST' => await _http.post(uri, headers: headers, body: encoded),
         'PUT' => await _http.put(uri, headers: headers, body: encoded),
+        'PATCH' => await _http.patch(uri, headers: headers, body: encoded),
         'DELETE' => await _http.delete(uri, headers: headers),
         _ => throw ArgumentError('Unsupported HTTP method'),
       };
@@ -456,6 +598,11 @@ class ApiClient {
     return FleetSummary.fromJson(data as Map<String, dynamic>);
   }
 
+  Future<Vehicle> getVehicle(String id) async {
+    final data = await _request('GET', '/api/v1/vehicles/$id');
+    return Vehicle.fromJson(data as Map<String, dynamic>);
+  }
+
   Future<List<VehicleDocumentAlert>> getVehicleDocumentAlerts() async {
     final data = await _request('GET', '/api/v1/notifications');
     return (data as List)
@@ -476,6 +623,133 @@ class ApiClient {
 
   Future<void> deleteVehicle(String id) async {
     await _request('DELETE', '/api/v1/vehicles/$id');
+  }
+
+  Future<List<MaintenanceRecord>> listMaintenanceRecords() async {
+    final data = await _request('GET', '/api/v1/maintenance');
+    return (data as List)
+        .map((item) => MaintenanceRecord.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<MaintenanceRecord>> listVehicleMaintenance(
+    String vehicleId,
+  ) async {
+    final data = await _request(
+      'GET',
+      '/api/v1/vehicles/$vehicleId/maintenance',
+    );
+    return (data as List)
+        .map((item) => MaintenanceRecord.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<MaintenanceRecord> createMaintenanceRecord({
+    required String vehicleId,
+    required MaintenanceType maintenanceType,
+    required DateTime serviceDate,
+    required String workshop,
+    required String notes,
+    MaintenanceStatus maintenanceStatus = MaintenanceStatus.scheduled,
+    String? cost,
+    int? odometerKm,
+    DateTime? nextServiceDate,
+  }) async {
+    final data = await _request(
+      'POST',
+      '/api/v1/vehicles/$vehicleId/maintenance',
+      body: _maintenanceBody(
+        maintenanceType: maintenanceType,
+        serviceDate: serviceDate,
+        workshop: workshop,
+        notes: notes,
+        maintenanceStatus: maintenanceStatus,
+        cost: cost,
+        odometerKm: odometerKm,
+        nextServiceDate: nextServiceDate,
+      ),
+    );
+    return MaintenanceRecord.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<MaintenanceRecord> updateMaintenanceRecord({
+    required String recordId,
+    required MaintenanceType maintenanceType,
+    required DateTime serviceDate,
+    required String workshop,
+    required String notes,
+    String? cost,
+    int? odometerKm,
+    DateTime? completedDate,
+    DateTime? nextServiceDate,
+  }) async {
+    final data = await _request(
+      'PUT',
+      '/api/v1/maintenance/$recordId',
+      body: {
+        ..._maintenanceBody(
+          maintenanceType: maintenanceType,
+          serviceDate: serviceDate,
+          workshop: workshop,
+          notes: notes,
+          cost: cost,
+          odometerKm: odometerKm,
+          nextServiceDate: nextServiceDate,
+        ),
+        'completedDate': completedDate == null
+            ? null
+            : _dateOnly(completedDate),
+      },
+    );
+    return MaintenanceRecord.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<MaintenanceRecord> changeMaintenanceStatus({
+    required String recordId,
+    required MaintenanceStatus maintenanceStatus,
+    DateTime? completedDate,
+    String? cost,
+  }) async {
+    final data = await _request(
+      'PATCH',
+      '/api/v1/maintenance/$recordId/status',
+      body: {
+        'maintenanceStatus': maintenanceStatus.apiValue,
+        'completedDate': completedDate == null
+            ? null
+            : _dateOnly(completedDate),
+        'cost': _maintenanceCost(cost),
+      },
+    );
+    return MaintenanceRecord.fromJson(data as Map<String, dynamic>);
+  }
+
+  Map<String, dynamic> _maintenanceBody({
+    required MaintenanceType maintenanceType,
+    required DateTime serviceDate,
+    required String workshop,
+    required String notes,
+    MaintenanceStatus? maintenanceStatus,
+    String? cost,
+    int? odometerKm,
+    DateTime? nextServiceDate,
+  }) => {
+    'maintenanceType': maintenanceType.apiValue,
+    'serviceDate': _dateOnly(serviceDate),
+    'workshop': workshop.trim(),
+    'notes': notes.trim(),
+    if (maintenanceStatus != null)
+      'maintenanceStatus': maintenanceStatus.apiValue,
+    'cost': _maintenanceCost(cost),
+    'odometerKm': odometerKm,
+    'nextServiceDate': nextServiceDate == null
+        ? null
+        : _dateOnly(nextServiceDate),
+  };
+
+  num? _maintenanceCost(String? cost) {
+    final value = cost?.trim();
+    return value == null || value.isEmpty ? null : num.parse(value);
   }
 
   Future<List<VehicleDocument>> listVehicleDocuments(String vehicleId) async {

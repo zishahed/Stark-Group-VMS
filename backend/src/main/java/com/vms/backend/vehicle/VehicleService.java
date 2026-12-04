@@ -1,5 +1,7 @@
 package com.vms.backend.vehicle;
 
+import com.vms.backend.maintenance.MaintenanceRecordRepository;
+import com.vms.backend.maintenance.MaintenanceStatus;
 import java.time.Year;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
@@ -14,7 +16,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class VehicleService {
     private final VehicleRepository vehicles;
-    public VehicleService(VehicleRepository vehicles) { this.vehicles = vehicles; }
+    private final MaintenanceRecordRepository maintenanceRecords;
+
+    public VehicleService(
+            VehicleRepository vehicles,
+            MaintenanceRecordRepository maintenanceRecords) {
+        this.vehicles = vehicles;
+        this.maintenanceRecords = maintenanceRecords;
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<VehicleResponse> list(Jwt jwt, int page, int size, String search) {
@@ -47,6 +56,12 @@ public class VehicleService {
     @Transactional
     public VehicleResponse add(Jwt jwt, VehicleRequest data) {
         checkYear(data.manufactureYear());
+        if (data.status() == VehicleStatus.MAINTENANCE) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Set vehicle maintenance status through a maintenance record"
+            );
+        }
         // Automatically classify and format the number plate.
         String plate = generatePlate(data);
         // Prevent duplicate active number plates.
@@ -68,8 +83,24 @@ public class VehicleService {
             Jwt jwt,
             UUID id,
             VehicleRequest data) {
-        var vehicle = owned(jwt, id);
+        var vehicle = ownedForUpdate(jwt, id);
         checkYear(data.manufactureYear());
+        boolean maintenanceInProgress =
+            maintenanceRecords.existsByVehicleIdAndMaintenanceStatus(
+                id, MaintenanceStatus.IN_PROGRESS);
+        if (maintenanceInProgress && data.status() != VehicleStatus.MAINTENANCE) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Vehicle status cannot change while maintenance is in progress"
+            );
+        }
+        if (!maintenanceInProgress
+                && data.status() == VehicleStatus.MAINTENANCE) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Set vehicle maintenance status through a maintenance record"
+            );
+        }
         // Automatically classify and format the number plate.
         String plate = generatePlate(data);
         // Exclude the current vehicle when checking duplicates.
@@ -88,12 +119,23 @@ public class VehicleService {
 
     @Transactional
     public void delete(Jwt jwt, UUID id) {
-        var vehicle = owned(jwt, id);
+        var vehicle = ownedForUpdate(jwt, id);
+        if (maintenanceRecords.existsByVehicleIdAndMaintenanceStatus(
+                id, MaintenanceStatus.IN_PROGRESS)) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Cancel or complete in-progress maintenance before deleting the vehicle"
+            );
+        }
         vehicle.softDelete();
         vehicles.saveAndFlush(vehicle);
     }
     private Vehicle owned(Jwt jwt, UUID id) {
         return vehicles.findByIdAndOwnerIdAndDeletedFalse(id, owner(jwt))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vehicle not found"));
+    }
+    private Vehicle ownedForUpdate(Jwt jwt, UUID id) {
+        return vehicles.findOwnedForUpdate(id, owner(jwt))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vehicle not found"));
     }
     private static void checkYear(int year) {

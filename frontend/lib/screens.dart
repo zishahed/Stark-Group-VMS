@@ -1190,7 +1190,7 @@ class _VehicleFormDialogState extends State<VehicleFormDialog> {
     'ELECTRIC',
     'OTHER',
   ];
-  static const statuses = ['ACTIVE', 'MAINTENANCE', 'INACTIVE'];
+  static const statuses = ['ACTIVE', 'INACTIVE'];
 
   @override
   void initState() {
@@ -1639,7 +1639,9 @@ class _VehicleFormDialogState extends State<VehicleFormDialog> {
                               child: drop(
                                 'Status',
                                 status,
-                                statuses,
+                                status == 'MAINTENANCE'
+                                    ? [...statuses, 'MAINTENANCE']
+                                    : statuses,
                                 (v) => status = v,
                               ),
                             ),

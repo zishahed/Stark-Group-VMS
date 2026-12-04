@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'main.dart';
 import 'screens.dart' show VehicleFormDialog;
+import 'maintenance.dart';
 import 'vehicle_documents.dart';
 
 const _pine = Color(0xFF1C3027);
@@ -57,6 +58,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
   Vehicle? _drawerVehicle;
   bool _drawerOpen = false;
   bool _notificationsInDrawer = false;
+  bool _maintenanceModule = false;
   bool _loading = true;
   bool _alertsLoading = true;
   bool _archiving = false;
@@ -146,6 +148,24 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
       _drawerVehicle = vehicle;
       _drawerOpen = true;
       _notificationsInDrawer = false;
+      _maintenanceModule = false;
+    });
+  }
+
+  void _openMaintenanceModule() {
+    setState(() {
+      _maintenanceModule = true;
+      _drawerOpen = false;
+      _notificationsInDrawer = false;
+      _drawerVehicle = null;
+    });
+  }
+
+  void _openVehicleRegistry() {
+    setState(() {
+      _maintenanceModule = false;
+      _drawerOpen = false;
+      _notificationsInDrawer = false;
     });
   }
 
@@ -154,6 +174,44 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
       _drawerOpen = false;
       _notificationsInDrawer = false;
     });
+  }
+
+  Future<void> _refreshMaintenanceState() async {
+    final selectedId = _drawerVehicle?.id;
+    try {
+      final summaryFuture = widget.api.getFleetSummary();
+      final vehicleFuture = selectedId == null
+          ? null
+          : widget.api.getVehicle(selectedId);
+      final summary = await summaryFuture;
+      final vehicle = vehicleFuture == null ? null : await vehicleFuture;
+      if (!mounted) return;
+      setState(() {
+        _summary = summary;
+        if (vehicle != null && _drawerVehicle?.id == selectedId) {
+          _drawerVehicle = vehicle;
+          final listing = _listing;
+          if (listing != null) {
+            _listing = VehiclePage(
+              listing.items
+                  .map((item) => item.id == vehicle.id ? vehicle : item)
+                  .toList(),
+              listing.total,
+              listing.page,
+              listing.size,
+              listing.totalPages,
+            );
+          }
+        }
+      });
+    } catch (error) {
+      if (mounted) {
+        _notify(
+          'Unable to refresh fleet maintenance status: $error',
+          isError: true,
+        );
+      }
+    }
   }
 
   void _toggleNotifications() {
@@ -187,6 +245,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
       onClose: _closeVehicle,
       onEdit: _archiving ? null : () => _editVehicle(vehicle),
       onArchive: _archiving ? null : () => _archive([vehicle]),
+      onMaintenanceChanged: _refreshMaintenanceState,
     );
   }
 
@@ -425,6 +484,11 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                                             summary: _summary,
                                             loading:
                                                 _loading && _summary == null,
+                                            maintenanceSelected:
+                                                _maintenanceModule,
+                                            onRegistryTap: _openVehicleRegistry,
+                                            onMaintenanceTap:
+                                                _openMaintenanceModule,
                                           ),
                                           const SizedBox(height: 14),
                                           SizedBox(
@@ -438,8 +502,15 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                                 ),
                               ),
                               SizedBox(width: gutter),
-                              Expanded(child: _mainContent(items, layoutWidth)),
-                              if (showWorkArea) ...[
+                              Expanded(
+                                child: _maintenanceModule
+                                    ? MaintenanceModuleScreen(
+                                        api: widget.api,
+                                        onChanged: _refreshMaintenanceState,
+                                      )
+                                    : _mainContent(items, layoutWidth),
+                              ),
+                              if (showWorkArea && !_maintenanceModule) ...[
                                 SizedBox(width: gutter),
                                 SizedBox(
                                   width: workWidth,
@@ -448,7 +519,9 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                               ],
                             ],
                           ),
-                          if (!showWorkArea && _drawerOpen)
+                          if (!showWorkArea &&
+                              !_maintenanceModule &&
+                              _drawerOpen)
                             Positioned(
                               top: 0,
                               right: 0,
@@ -910,7 +983,18 @@ class _RegistrySkeleton extends StatelessWidget {
 class _DashboardSidebar extends StatelessWidget {
   final FleetSummary? summary;
   final bool loading;
-  const _DashboardSidebar({required this.summary, required this.loading});
+  final bool maintenanceSelected;
+  final VoidCallback onRegistryTap;
+  final VoidCallback onMaintenanceTap;
+
+  const _DashboardSidebar({
+    required this.summary,
+    required this.loading,
+    required this.maintenanceSelected,
+    required this.onRegistryTap,
+    required this.onMaintenanceTap,
+  });
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -924,6 +1008,23 @@ class _DashboardSidebar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _ModuleNavButton(
+            label: 'Vehicle registry',
+            icon: Icons.directions_car_filled_outlined,
+            selected: !maintenanceSelected,
+            onTap: onRegistryTap,
+          ),
+          const SizedBox(height: 7),
+          _ModuleNavButton(
+            label: 'Maintenance',
+            icon: Icons.handyman_outlined,
+            selected: maintenanceSelected,
+            onTap: onMaintenanceTap,
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1, color: _border),
+          ),
           const Text(
             'FLEET OVERVIEW',
             style: TextStyle(
@@ -964,6 +1065,59 @@ class _DashboardSidebar extends StatelessWidget {
           ],
           const SizedBox(height: 8),
         ],
+      ),
+    );
+  }
+}
+
+class _ModuleNavButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ModuleNavButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? const Color(0xFFE5F0E7) : Colors.transparent,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: selected ? const Color(0xFFBCD2C1) : Colors.transparent,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 19, color: selected ? forest : _muted),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? _pine : _muted,
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1682,6 +1836,7 @@ class _VehicleDetailsDrawer extends StatelessWidget {
   final Vehicle vehicle;
   final VoidCallback onClose;
   final VoidCallback? onEdit, onArchive;
+  final Future<void> Function() onMaintenanceChanged;
   const _VehicleDetailsDrawer({
     super.key,
     required this.api,
@@ -1689,173 +1844,225 @@ class _VehicleDetailsDrawer extends StatelessWidget {
     required this.onClose,
     required this.onEdit,
     required this.onArchive,
+    required this.onMaintenanceChanged,
   });
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            color: const Color(0xFFF0F6F1),
-            padding: const EdgeInsets.fromLTRB(23, 20, 13, 10),
-            child: Row(
-              children: [
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        vehicle.vehicleName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: onClose,
-                  tooltip: 'Close details',
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(23, 18, 23, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return DefaultTabController(
+      length: 2,
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: _border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              color: const Color(0xFFF0F6F1),
+              padding: const EdgeInsets.fromLTRB(23, 20, 13, 10),
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _statusDot(vehicle.status),
-                        ),
-                      ),
-                      const SizedBox(width: 9),
-                      Text(
-                        _nice(vehicle.status),
-                        style: const TextStyle(
-                          color: _pine,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const Spacer(),
-                      Expanded(
-                        child: Text(
-                          vehicle.assignedDepot,
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          vehicle.vehicleName,
                           maxLines: 2,
-                          textAlign: TextAlign.right,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: _muted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w900,
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  _DetailSection(
-                    title: 'Identification',
-                    children: [
-                      _DetailTile('Vehicle name', vehicle.vehicleName),
-                      _DetailTile(
-                        'Number plate',
-                        vehicle.numberPlate,
-                        emphasis: true,
-                      ),
-                      _DetailTile('Vehicle type', _nice(vehicle.vehicleType)),
-                      _DetailTile('Manufacturer', vehicle.manufacturer),
-                      _DetailTile('Model', vehicle.model),
-                      _DetailTile(
-                        'Manufacture year',
-                        '${vehicle.manufactureYear}',
-                      ),
-                    ],
+                  IconButton(
+                    onPressed: onClose,
+                    tooltip: 'Close details',
+                    icon: const Icon(Icons.close_rounded),
                   ),
-                  const SizedBox(height: 15),
-                  _DetailSection(
-                    title: 'Specifications',
-                    children: [
-                      _DetailTile('Color', vehicle.color),
-                      _DetailTile(
-                        'Seat capacity',
-                        '${vehicle.seatCapacity} seats',
-                      ),
-                      _DetailTile('Engine capacity', '${vehicle.engineCc} CC'),
-                      _DetailTile('Fuel type', _nice(vehicle.fuelType)),
-                    ],
-                  ),
-                  const SizedBox(height: 15),
-                  _DetailSection(
-                    title: 'Notes',
-                    children: [
-                      _DetailTile(
-                        'Vehicle note',
-                        vehicle.notes.isEmpty ? '—' : vehicle.notes,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 15),
-                  VehicleDocumentsPanel(api: api, vehicle: vehicle),
                 ],
               ),
             ),
-          ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 13, 20, 18),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: _border)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onEdit,
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('Edit vehicle'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      foregroundColor: forest,
+            Expanded(
+              child: Column(
+                children: [
+                  Material(
+                    color: Colors.white,
+                    child: TabBar(
+                      labelColor: forest,
+                      unselectedLabelColor: _muted,
+                      indicatorColor: forest,
+                      tabs: const [
+                        Tab(
+                          icon: Icon(Icons.info_outline_rounded),
+                          text: 'Details',
+                        ),
+                        Tab(
+                          icon: Icon(Icons.handyman_outlined),
+                          text: 'Maintenance',
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: onArchive,
-                    icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                    label: const Text('Delete'),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      backgroundColor: accent,
-                      foregroundColor: Colors.white,
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(23, 18, 23, 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: _statusDot(vehicle.status),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Text(
+                                    _nice(vehicle.status),
+                                    style: const TextStyle(
+                                      color: _pine,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Expanded(
+                                    child: Text(
+                                      vehicle.assignedDepot,
+                                      maxLines: 2,
+                                      textAlign: TextAlign.right,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: _muted,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                              _DetailSection(
+                                title: 'Identification',
+                                children: [
+                                  _DetailTile(
+                                    'Vehicle name',
+                                    vehicle.vehicleName,
+                                  ),
+                                  _DetailTile(
+                                    'Number plate',
+                                    vehicle.numberPlate,
+                                    emphasis: true,
+                                  ),
+                                  _DetailTile(
+                                    'Vehicle type',
+                                    _nice(vehicle.vehicleType),
+                                  ),
+                                  _DetailTile(
+                                    'Manufacturer',
+                                    vehicle.manufacturer,
+                                  ),
+                                  _DetailTile('Model', vehicle.model),
+                                  _DetailTile(
+                                    'Manufacture year',
+                                    '${vehicle.manufactureYear}',
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 15),
+                              _DetailSection(
+                                title: 'Specifications',
+                                children: [
+                                  _DetailTile('Color', vehicle.color),
+                                  _DetailTile(
+                                    'Seat capacity',
+                                    '${vehicle.seatCapacity} seats',
+                                  ),
+                                  _DetailTile(
+                                    'Engine capacity',
+                                    '${vehicle.engineCc} CC',
+                                  ),
+                                  _DetailTile(
+                                    'Fuel type',
+                                    _nice(vehicle.fuelType),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 15),
+                              _DetailSection(
+                                title: 'Notes',
+                                children: [
+                                  _DetailTile(
+                                    'Vehicle note',
+                                    vehicle.notes.isEmpty ? '—' : vehicle.notes,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 15),
+                              VehicleDocumentsPanel(api: api, vehicle: vehicle),
+                            ],
+                          ),
+                        ),
+                        VehicleMaintenancePanel(
+                          api: api,
+                          vehicle: vehicle,
+                          onChanged: onMaintenanceChanged,
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 13, 20, 18),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: _border)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit vehicle'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        foregroundColor: forest,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: onArchive,
+                      icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                      label: const Text('Delete'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        backgroundColor: accent,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
