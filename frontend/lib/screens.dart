@@ -46,6 +46,7 @@ class _AuthScreenState extends State<AuthScreen>
   bool registering = false;
   bool busy = false;
   bool reveal = false;
+  String? _loginError;
 
   // Timeline checkpoints (0.0 = start of GIF, 1.0 = end of GIF).
   static const double _arriveEnd = 0.56; // Bus reaches middle and stops
@@ -152,7 +153,10 @@ class _AuthScreenState extends State<AuthScreen>
 
   Future<void> submit() async {
     if (!(form.currentState?.validate() ?? false)) return;
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      _loginError = null;
+    });
     try {
       final session = registering
           ? await widget.api.signUp(
@@ -169,8 +173,25 @@ class _AuthScreenState extends State<AuthScreen>
     } catch (error) {
       if (!registering) {
         _playVibrate();
+        final apiError = error is ApiException ? error : null;
+        if (mounted) {
+          setState(() {
+            _loginError = switch (apiError?.status) {
+              401 => 'wrong credentials',
+              0 => 'Server is not recheable. Try again',
+              _ => error.toString(),
+            };
+          });
+        }
+      } else if (error is ApiException && error.status == 409) {
+        if (mounted) {
+          setState(
+            () => _loginError = 'An account with this email already exists.',
+          );
+        }
+      } else {
+        if (mounted) setState(() => _loginError = error.toString());
       }
-      if (mounted) showError(context, error);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -199,6 +220,28 @@ class _AuthScreenState extends State<AuthScreen>
       ),
     );
   }
+
+  Widget _buildLoginGifSection({double? height}) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      KeyedSubtree(
+        key: const ValueKey('login-animation'),
+        child: _buildControlledGif(height: height),
+      ),
+      if (_loginError != null) ...[
+        const SizedBox(height: 10),
+        Text(
+          _loginError!,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Color(0xFFB3263E),
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    ],
+  );
 
   Widget _buildRegistrationPerks() {
     const perks = [
@@ -332,6 +375,9 @@ class _AuthScreenState extends State<AuthScreen>
           TextFormField(
             controller: email,
             keyboardType: TextInputType.emailAddress,
+            onChanged: (_) {
+              if (_loginError != null) setState(() => _loginError = null);
+            },
             decoration: const InputDecoration(
               labelText: 'Email address',
               prefixIcon: Icon(Icons.mail_outline),
@@ -345,6 +391,9 @@ class _AuthScreenState extends State<AuthScreen>
           TextFormField(
             controller: password,
             obscureText: !reveal,
+            onChanged: (_) {
+              if (_loginError != null) setState(() => _loginError = null);
+            },
             onFieldSubmitted: (_) => submit(),
             decoration: InputDecoration(
               labelText: 'Password',
@@ -379,23 +428,52 @@ class _AuthScreenState extends State<AuthScreen>
                   )
                 : Text(registering ? 'Create account' : 'Sign in'),
           ),
-          const SizedBox(height: 14),
-          TextButton(
-            onPressed: busy
-                ? null
-                : () {
-                    setState(() => registering = !registering);
-                    if (!registering && _frames.isNotEmpty) {
-                      _gifController.value = 0.0;
-                      _gifController.animateTo(_arriveEnd);
-                    }
-                  },
-            child: Text(
-              registering
-                  ? 'Already registered? Sign in'
-                  : 'New to VMS? Create an account',
+          if (registering && _loginError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _loginError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFFB3263E),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
+          ],
+          const SizedBox(height: 14),
+          if (registering)
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      setState(() {
+                        registering = false;
+                        _loginError = null;
+                      });
+                      if (_frames.isNotEmpty) {
+                        _gifController.value = 0.0;
+                        _gifController.animateTo(_arriveEnd);
+                      }
+                    },
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFB3263E),
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(46),
+              ),
+              child: const Text('already a user? Please click here'),
+            )
+          else
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      setState(() {
+                        registering = true;
+                        _loginError = null;
+                      });
+                    },
+              child: const Text('New to VMS? Create an account'),
+            ),
         ],
       ),
     );
@@ -453,7 +531,7 @@ class _AuthScreenState extends State<AuthScreen>
                                               right: 28,
                                             ),
                                             child: Center(
-                                              child: _buildControlledGif(),
+                                              child: _buildLoginGifSection(),
                                             ),
                                           ),
                                         ),
@@ -471,7 +549,7 @@ class _AuthScreenState extends State<AuthScreen>
                                     )
                                   : Column(
                                       children: [
-                                        _buildControlledGif(height: 180),
+                                        _buildLoginGifSection(height: 180),
                                         const SizedBox(height: 24),
                                         _buildFormContent(),
                                       ],
