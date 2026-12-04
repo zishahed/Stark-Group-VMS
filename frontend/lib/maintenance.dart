@@ -332,6 +332,8 @@ class MaintenanceModuleScreen extends StatefulWidget {
 }
 
 class _MaintenanceModuleScreenState extends State<MaintenanceModuleScreen> {
+  static const _pageSize = registryPageSize;
+
   final _search = TextEditingController();
   List<MaintenanceRecord> _records = const [];
   List<Vehicle> _vehicles = const [];
@@ -340,6 +342,7 @@ class _MaintenanceModuleScreenState extends State<MaintenanceModuleScreen> {
   bool _loading = true;
   String? _error;
   String _query = '';
+  int _currentPage = 0;
 
   @override
   void initState() {
@@ -351,6 +354,12 @@ class _MaintenanceModuleScreenState extends State<MaintenanceModuleScreen> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant MaintenanceModuleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.filters != widget.filters) _currentPage = 0;
   }
 
   Future<void> _load({bool loadVehicles = true}) async {
@@ -416,6 +425,7 @@ class _MaintenanceModuleScreenState extends State<MaintenanceModuleScreen> {
         odometerKm: draft.odometerKm,
         nextServiceDate: draft.nextServiceDate,
       );
+      _currentPage = 0;
       await _load(loadVehicles: false);
       await widget.onChanged?.call();
     } catch (error) {
@@ -561,6 +571,12 @@ class _MaintenanceModuleScreenState extends State<MaintenanceModuleScreen> {
             )
             .toList()
           ..sort(_compareMaintenanceRecords);
+    final totalPages = (visibleRecords.length / _pageSize).ceil();
+    final page = totalPages == 0 ? 0 : _currentPage.clamp(0, totalPages - 1);
+    final pageRecords = visibleRecords
+        .skip(page * _pageSize)
+        .take(_pageSize)
+        .toList();
     final inProgress = _records
         .where(
           (record) => record.maintenanceStatus == MaintenanceStatus.inProgress,
@@ -672,8 +688,10 @@ class _MaintenanceModuleScreenState extends State<MaintenanceModuleScreen> {
                 const SizedBox(height: 13),
                 TextField(
                   controller: _search,
-                  onChanged: (value) =>
-                      setState(() => _query = value.trim().toLowerCase()),
+                  onChanged: (value) => setState(() {
+                    _currentPage = 0;
+                    _query = value.trim().toLowerCase();
+                  }),
                   decoration: const InputDecoration(
                     hintText: 'Search vehicle, workshop, or service',
                     prefixIcon: Icon(Icons.search_rounded),
@@ -696,40 +714,54 @@ class _MaintenanceModuleScreenState extends State<MaintenanceModuleScreen> {
                               ? 'No maintenance records yet.'
                               : 'No records match this status.',
                         )
-                      : ListView.separated(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          itemCount: visibleRecords.length,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(height: 9),
-                          itemBuilder: (context, index) {
-                            final record = visibleRecords[index];
-                            return _MaintenanceRecordCard(
-                              record: record,
-                              showVehicle: true,
-                              selected: record.id == _selectedRecordId,
-                              hovered: record.id == _hoveredRecordId,
-                              onHover: (hovered) => setState(
-                                () => _hoveredRecordId = hovered
-                                    ? record.id
-                                    : null,
+                      : Column(
+                          children: [
+                            Expanded(
+                              child: ListView.separated(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                itemCount: pageRecords.length,
+                                separatorBuilder: (context, index) =>
+                                    const SizedBox(height: 9),
+                                itemBuilder: (context, index) {
+                                  final record = pageRecords[index];
+                                  return _MaintenanceRecordCard(
+                                    record: record,
+                                    showVehicle: true,
+                                    selected: record.id == _selectedRecordId,
+                                    hovered: record.id == _hoveredRecordId,
+                                    onHover: (hovered) => setState(
+                                      () => _hoveredRecordId = hovered
+                                          ? record.id
+                                          : null,
+                                    ),
+                                    onTap: () => setState(
+                                      () => _selectedRecordId = record.id,
+                                    ),
+                                    onEdit: () => _editRecord(record),
+                                    onStart: () => _changeStatus(
+                                      record,
+                                      MaintenanceStatus.inProgress,
+                                    ),
+                                    onComplete: () => _changeStatus(
+                                      record,
+                                      MaintenanceStatus.completed,
+                                    ),
+                                    onCancel: () => _changeStatus(
+                                      record,
+                                      MaintenanceStatus.cancelled,
+                                    ),
+                                  );
+                                },
                               ),
-                              onTap: () =>
-                                  setState(() => _selectedRecordId = record.id),
-                              onEdit: () => _editRecord(record),
-                              onStart: () => _changeStatus(
-                                record,
-                                MaintenanceStatus.inProgress,
-                              ),
-                              onComplete: () => _changeStatus(
-                                record,
-                                MaintenanceStatus.completed,
-                              ),
-                              onCancel: () => _changeStatus(
-                                record,
-                                MaintenanceStatus.cancelled,
-                              ),
-                            );
-                          },
+                            ),
+                            RegistryPagination(
+                              page: page,
+                              totalCount: visibleRecords.length,
+                              itemLabel: 'records',
+                              onPageChanged: (nextPage) =>
+                                  setState(() => _currentPage = nextPage),
+                            ),
+                          ],
                         ),
                 ),
               ],
@@ -1993,7 +2025,7 @@ class _MaintenanceRecordDialogState extends State<_MaintenanceRecordDialog> {
   late final TextEditingController _cost;
   late final TextEditingController _odometer;
   late final TextEditingController _notes;
-  late String _vehicleId;
+  late String? _vehicleId;
   late MaintenanceType _type;
   late MaintenanceStatus _status;
   late DateTime _serviceDate;
@@ -2052,7 +2084,7 @@ class _MaintenanceRecordDialogState extends State<_MaintenanceRecordDialog> {
     Navigator.pop(
       context,
       _MaintenanceDraft(
-        vehicleId: _vehicleId,
+        vehicleId: _vehicleId!,
         type: _type,
         status: _status,
         serviceDate: _serviceDate,
@@ -2121,31 +2153,39 @@ class _MaintenanceRecordDialogState extends State<_MaintenanceRecordDialog> {
                                   child: RegistryFormField(
                                     label: 'Vehicle',
                                     requiredField: true,
-                                    child: DropdownButtonFormField<String>(
-                                      isExpanded: true,
+                                    child: FormField<String>(
                                       initialValue: _vehicleId,
-                                      decoration: registryInputDecoration(
-                                        prefixIcon: const Icon(
-                                          Icons.directions_car_filled_outlined,
-                                          size: 19,
-                                          color: registryDialogGreen,
-                                        ),
-                                      ),
-                                      items: [
-                                        for (final vehicle in widget.vehicles)
-                                          DropdownMenuItem(
-                                            value: vehicle.id,
-                                            child: Text(
-                                              '${vehicle.vehicleName} · ${vehicle.numberPlate}',
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                      validator: (value) => value == null
+                                          ? 'Select a vehicle from the suggestions.'
+                                          : null,
+                                      builder: (field) => Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          VehicleSuggestiveField(
+                                            vehicles: widget.vehicles,
+                                            selectedVehicleId: _vehicleId,
+                                            onChanged: (vehicle) {
+                                              setState(
+                                                () => _vehicleId = vehicle?.id,
+                                              );
+                                              field.didChange(vehicle?.id);
+                                            },
                                           ),
-                                      ],
-                                      onChanged: (value) {
-                                        if (value != null) {
-                                          setState(() => _vehicleId = value);
-                                        }
-                                      },
+                                          if (field.errorText != null) ...[
+                                            const SizedBox(height: 5),
+                                            Text(
+                                              field.errorText!,
+                                              style: TextStyle(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .error,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),

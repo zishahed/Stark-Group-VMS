@@ -76,12 +76,12 @@ class DriverRegistryFilterPanel extends StatelessWidget {
     onChanged: onChanged,
   );
 
-  Widget _statusOption({
+  Widget _filterOption({
     required String label,
-    required String value,
+    required bool selected,
     required Color dotColor,
+    required VoidCallback onTap,
   }) {
-    final selected = filters.status == value;
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.only(right: 4, bottom: 4),
@@ -89,7 +89,7 @@ class DriverRegistryFilterPanel extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(9),
-            onTap: () => onChanged(filters.copyWith(status: value)),
+            onTap: onTap,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 150),
               constraints: const BoxConstraints(minHeight: 36),
@@ -134,6 +134,36 @@ class DriverRegistryFilterPanel extends StatelessWidget {
       ),
     );
   }
+
+  Widget _filterGroup({
+    required String title,
+    required IconData icon,
+    required List<Widget> options,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          Icon(icon, size: 14, color: forest),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: ink,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 7),
+      ...options,
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => Container(
@@ -197,56 +227,118 @@ class DriverRegistryFilterPanel extends StatelessWidget {
         const SizedBox(height: 13),
         const Divider(height: 1, color: _driverBorder),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            _statusOption(
-              label: 'All drivers',
-              value: '',
-              dotColor: const Color(0xFF8DA8BC),
+        _filterGroup(
+          title: 'Driver status',
+          icon: Icons.badge_outlined,
+          options: [
+            Row(
+              children: [
+                _filterOption(
+                  label: 'All drivers',
+                  selected: filters.status.isEmpty,
+                  dotColor: const Color(0xFF8DA8BC),
+                  onTap: () => onChanged(filters.copyWith(status: '')),
+                ),
+                _filterOption(
+                  label: 'Active',
+                  selected: filters.status == 'ACTIVE',
+                  dotColor: const Color(0xFF3B9A6C),
+                  onTap: () => onChanged(filters.copyWith(status: 'ACTIVE')),
+                ),
+              ],
             ),
-            _statusOption(
-              label: 'Active',
-              value: 'ACTIVE',
-              dotColor: const Color(0xFF3B9A6C),
+            Row(
+              children: [
+                _filterOption(
+                  label: 'On leave',
+                  selected: filters.status == 'ON_LEAVE',
+                  dotColor: const Color(0xFFB77B16),
+                  onTap: () => onChanged(filters.copyWith(status: 'ON_LEAVE')),
+                ),
+                _filterOption(
+                  label: 'Inactive',
+                  selected: filters.status == 'INACTIVE',
+                  dotColor: accent,
+                  onTap: () => onChanged(filters.copyWith(status: 'INACTIVE')),
+                ),
+              ],
             ),
           ],
         ),
-        Row(
-          children: [
-            _statusOption(
-              label: 'On leave',
-              value: 'ON_LEAVE',
-              dotColor: const Color(0xFFB77B16),
+        const SizedBox(height: 9),
+        _filterGroup(
+          title: 'Vehicle assignment',
+          icon: Icons.directions_car_outlined,
+          options: [
+            Row(
+              children: [
+                _filterOption(
+                  label: 'All assignments',
+                  selected: filters.assignment.isEmpty,
+                  dotColor: const Color(0xFF8DA8BC),
+                  onTap: () => onChanged(filters.copyWith(assignment: '')),
+                ),
+                _filterOption(
+                  label: 'Assigned',
+                  selected: filters.assignment == 'ASSIGNED',
+                  dotColor: const Color(0xFF3B9A6C),
+                  onTap: () =>
+                      onChanged(filters.copyWith(assignment: 'ASSIGNED')),
+                ),
+              ],
             ),
-            _statusOption(
-              label: 'Inactive',
-              value: 'INACTIVE',
-              dotColor: accent,
+            Row(
+              children: [
+                _filterOption(
+                  label: 'Unassigned',
+                  selected: filters.assignment == 'UNASSIGNED',
+                  dotColor: const Color(0xFFB77B16),
+                  onTap: () =>
+                      onChanged(filters.copyWith(assignment: 'UNASSIGNED')),
+                ),
+                const Expanded(child: SizedBox.shrink()),
+              ],
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        _dropdown(
-          value: filters.assignment,
-          items: const [
-            DropdownMenuItem(value: '', child: Text('All assignments')),
-            DropdownMenuItem(value: 'ASSIGNED', child: Text('Assigned')),
-            DropdownMenuItem(value: 'UNASSIGNED', child: Text('Unassigned')),
+        const SizedBox(height: 9),
+        _filterGroup(
+          title: 'Licence validity',
+          icon: Icons.verified_user_outlined,
+          options: [
+            Row(
+              children: [
+                _filterOption(
+                  label: 'All licences',
+                  selected: filters.licence.isEmpty,
+                  dotColor: const Color(0xFF8DA8BC),
+                  onTap: () => onChanged(filters.copyWith(licence: '')),
+                ),
+                _filterOption(
+                  label: 'Valid',
+                  selected: filters.licence == 'VALID',
+                  dotColor: const Color(0xFF3B9A6C),
+                  onTap: () => onChanged(filters.copyWith(licence: 'VALID')),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                _filterOption(
+                  label: 'Expiring soon',
+                  selected: filters.licence == 'EXPIRING',
+                  dotColor: const Color(0xFFB77B16),
+                  onTap: () => onChanged(filters.copyWith(licence: 'EXPIRING')),
+                ),
+                _filterOption(
+                  label: 'Expired',
+                  selected: filters.licence == 'EXPIRED',
+                  dotColor: accent,
+                  onTap: () => onChanged(filters.copyWith(licence: 'EXPIRED')),
+                ),
+              ],
+            ),
           ],
-          onChanged: (value) =>
-              onChanged(filters.copyWith(assignment: value ?? '')),
-        ),
-        const SizedBox(height: 8),
-        _dropdown(
-          value: filters.licence,
-          items: const [
-            DropdownMenuItem(value: '', child: Text('All licence statuses')),
-            DropdownMenuItem(value: 'VALID', child: Text('Valid')),
-            DropdownMenuItem(value: 'EXPIRING', child: Text('Expiring soon')),
-            DropdownMenuItem(value: 'EXPIRED', child: Text('Expired')),
-          ],
-          onChanged: (value) =>
-              onChanged(filters.copyWith(licence: value ?? '')),
         ),
         const SizedBox(height: 12),
         const Divider(height: 1, color: _driverBorder),
@@ -326,6 +418,8 @@ class DriversRegistryScreen extends StatefulWidget {
 }
 
 class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
+  static const _pageSize = registryPageSize;
+
   final _search = TextEditingController();
   List<Driver> _drivers = const [];
   List<Vehicle> _vehicles = const [];
@@ -333,6 +427,7 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
   String? _hoveredDriverId;
   bool _loading = true;
   String _query = '';
+  int _currentPage = 0;
 
   @override
   void initState() {
@@ -344,6 +439,12 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant DriversRegistryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.filters != widget.filters) _currentPage = 0;
   }
 
   Future<void> _load() async {
@@ -392,6 +493,7 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
   }
 
   Future<void> _refreshAfterChange(String message) async {
+    _currentPage = 0;
     await _load();
     await widget.onChanged();
     if (mounted) _showMessage(message);
@@ -613,6 +715,9 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
             )
             .toList()
           ..sort(_compareDrivers);
+    final totalPages = (drivers.length / _pageSize).ceil();
+    final page = totalPages == 0 ? 0 : _currentPage.clamp(0, totalPages - 1);
+    final pageDrivers = drivers.skip(page * _pageSize).take(_pageSize).toList();
     final selectedDriver = drivers
         .where((driver) => driver.id == _selectedDriverId)
         .firstOrNull;
@@ -687,8 +792,10 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _search,
-                  onChanged: (value) =>
-                      setState(() => _query = value.trim().toLowerCase()),
+                  onChanged: (value) => setState(() {
+                    _currentPage = 0;
+                    _query = value.trim().toLowerCase();
+                  }),
                   decoration: const InputDecoration(
                     hintText: 'Search name, licence, phone, or depot',
                     prefixIcon: Icon(Icons.search_rounded),
@@ -708,40 +815,59 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
                             style: const TextStyle(color: _driverMuted),
                           ),
                         )
-                      : LayoutBuilder(
-                          builder: (context, constraints) {
-                            final columns = constraints.maxWidth >= 500 ? 2 : 1;
-                            final cardWidth =
-                                (constraints.maxWidth - 12 * (columns - 1)) /
-                                columns;
-                            return SingleChildScrollView(
-                              child: Wrap(
-                                spacing: 12,
-                                runSpacing: 12,
-                                children: [
-                                  for (
-                                    var index = 0;
-                                    index < drivers.length;
-                                    index++
-                                  )
-                                    SizedBox(
-                                      width: cardWidth,
-                                      child: _driverCard(
-                                        drivers[index],
-                                        _drivers.indexOf(drivers[index]) + 1,
-                                        selected:
-                                            drivers[index].id ==
-                                            _selectedDriverId,
-                                        onTap: () => setState(
-                                          () => _selectedDriverId =
-                                              drivers[index].id,
-                                        ),
-                                      ),
+                      : Column(
+                          children: [
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final columns = constraints.maxWidth >= 500
+                                      ? 2
+                                      : 1;
+                                  final cardWidth =
+                                      (constraints.maxWidth -
+                                          12 * (columns - 1)) /
+                                      columns;
+                                  return SingleChildScrollView(
+                                    child: Wrap(
+                                      spacing: 12,
+                                      runSpacing: 12,
+                                      children: [
+                                        for (
+                                          var index = 0;
+                                          index < pageDrivers.length;
+                                          index++
+                                        )
+                                          SizedBox(
+                                            width: cardWidth,
+                                            child: _driverCard(
+                                              pageDrivers[index],
+                                              _drivers.indexOf(
+                                                    pageDrivers[index],
+                                                  ) +
+                                                  1,
+                                              selected:
+                                                  pageDrivers[index].id ==
+                                                  _selectedDriverId,
+                                              onTap: () => setState(
+                                                () => _selectedDriverId =
+                                                    pageDrivers[index].id,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                ],
+                                  );
+                                },
                               ),
-                            );
-                          },
+                            ),
+                            RegistryPagination(
+                              page: page,
+                              totalCount: drivers.length,
+                              itemLabel: 'drivers',
+                              onPageChanged: (nextPage) =>
+                                  setState(() => _currentPage = nextPage),
+                            ),
+                          ],
                         ),
                 ),
               ],
@@ -1954,29 +2080,11 @@ class _AssignmentDialogState extends State<_AssignmentDialog> {
                               child: RegistryFormField(
                                 label: 'Vehicle',
                                 requiredField: true,
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: _vehicleId,
-                                  isExpanded: true,
-                                  decoration: registryInputDecoration(
-                                    hintText: 'Choose a vehicle',
-                                    prefixIcon: const Icon(
-                                      Icons.directions_car_filled_outlined,
-                                      size: 19,
-                                      color: registryDialogGreen,
-                                    ),
-                                  ),
-                                  items: [
-                                    for (final vehicle in widget.vehicles)
-                                      DropdownMenuItem(
-                                        value: vehicle.id,
-                                        child: Text(
-                                          '${vehicle.vehicleName} · ${vehicle.numberPlate}',
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                  ],
-                                  onChanged: (value) {
-                                    setState(() => _vehicleId = value);
+                                child: VehicleSuggestiveField(
+                                  vehicles: widget.vehicles,
+                                  selectedVehicleId: _vehicleId,
+                                  onChanged: (vehicle) {
+                                    setState(() => _vehicleId = vehicle?.id);
                                   },
                                 ),
                               ),

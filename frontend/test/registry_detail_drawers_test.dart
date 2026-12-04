@@ -6,11 +6,201 @@ import 'package:frontend/api.dart';
 import 'package:frontend/dashboard_screen.dart';
 import 'package:frontend/drivers.dart';
 import 'package:frontend/maintenance.dart';
+import 'package:frontend/registry_dialog_components.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets(
+    'vehicle suggestions wait for typing to pause and select a match',
+    (tester) async {
+      final vehicle = Vehicle.fromJson(_vehicleJson());
+      Vehicle? selectedVehicle;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) => Scaffold(
+              body: VehicleSuggestiveField(
+                vehicles: [vehicle],
+                selectedVehicleId: selectedVehicle?.id,
+                onChanged: (value) => setState(() => selectedVehicle = value),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.enterText(find.byType(TextField), 'executive');
+      await tester.pump(const Duration(milliseconds: 349));
+      expect(find.text('Executive SUV 01'), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(find.text('Executive SUV 01'), findsOneWidget);
+
+      await tester.tap(find.text('Executive SUV 01'));
+      await tester.pumpAndSettle();
+      expect(selectedVehicle?.id, 'vehicle-id');
+
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      final controller = tester
+          .widget<TextField>(find.byType(TextField))
+          .controller!;
+      expect(
+        controller.selection,
+        TextSelection(baseOffset: 0, extentOffset: controller.text.length),
+      );
+      await tester.enterText(find.byType(TextField), 'unmatched vehicle');
+      expect(selectedVehicle, isNull);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump();
+      expect(find.text('Executive SUV 01'), findsNothing);
+    },
+  );
+
+  testWidgets('registry pagination reports counts and changes pages', (
+    tester,
+  ) async {
+    var page = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            body: RegistryPagination(
+              page: page,
+              totalCount: 8,
+              itemLabel: 'drivers',
+              onPageChanged: (value) => setState(() => page = value),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Showing 1–6 of 8 drivers'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+
+    expect(page, 1);
+    expect(find.text('Showing 7–8 of 8 drivers'), findsOneWidget);
+  });
+
+  testWidgets('driver registry limits cards to the selected page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final api = ApiClient(
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/api/v1/drivers') {
+          return http.Response(
+            jsonEncode(
+              List.generate(7, (index) => _driverJsonForPage(index + 1)),
+            ),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/vehicles') {
+          return http.Response(
+            jsonEncode({
+              'items': [],
+              'total': 0,
+              'page': 0,
+              'size': 50,
+              'totalPages': 0,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('', 404);
+      }),
+    );
+    addTearDown(api.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DriversRegistryScreen(api: api, onChanged: () async {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('driver-card-driver-07')), findsNothing);
+    expect(find.text('Showing 1–6 of 7 drivers'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('driver-card-driver-07')), findsOneWidget);
+    expect(find.text('Showing 7–7 of 7 drivers'), findsOneWidget);
+  });
+
+  testWidgets('maintenance registry limits records to the selected page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final api = ApiClient(
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/api/v1/maintenance') {
+          return http.Response(
+            jsonEncode(
+              List.generate(7, (index) => _maintenanceJsonForPage(index + 1)),
+            ),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/vehicles') {
+          return http.Response(
+            jsonEncode({
+              'items': [],
+              'total': 0,
+              'page': 0,
+              'size': 50,
+              'totalPages': 0,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('', 404);
+      }),
+    );
+    addTearDown(api.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MaintenanceModuleScreen(api: api)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('maintenance-card-maintenance-01')),
+      findsNothing,
+    );
+    expect(find.text('Showing 1–6 of 7 records'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('maintenance-card-maintenance-01')),
+      findsOneWidget,
+    );
+    expect(find.text('Showing 7–7 of 7 records'), findsOneWidget);
+  });
+
   testWidgets('driver status filters are selectable tiles', (tester) async {
     var filters = const DriverRegistryFilters();
     await tester.pumpWidget(
@@ -30,6 +220,34 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(filters.status, 'INACTIVE');
+  });
+
+  testWidgets('driver assignment and licence filters are separate tiles', (
+    tester,
+  ) async {
+    var filters = const DriverRegistryFilters();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            body: DriverRegistryFilterPanel(
+              filters: filters,
+              onChanged: (value) => setState(() => filters = value),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Assigned'));
+    await tester.pumpAndSettle();
+    expect(filters.assignment, 'ASSIGNED');
+    expect(filters.status, isEmpty);
+
+    await tester.tap(find.text('Expiring soon'));
+    await tester.pumpAndSettle();
+    expect(filters.licence, 'EXPIRING');
+    expect(filters.assignment, 'ASSIGNED');
   });
 
   testWidgets('maintenance status filters are selectable tiles', (
@@ -398,6 +616,13 @@ Map<String, dynamic> _driverJson() => {
   'updatedAt': '2026-01-01T00:00:00Z',
 };
 
+Map<String, dynamic> _driverJsonForPage(int index) => {
+  ..._driverJson(),
+  'id': 'driver-${index.toString().padLeft(2, '0')}',
+  'fullName': 'Driver $index',
+  'licenseNumber': 'DL-${index.toString().padLeft(3, '0')}',
+};
+
 Map<String, dynamic> _vehicleJson() => {
   'id': 'vehicle-id',
   'vehicleName': 'Executive SUV 01',
@@ -431,4 +656,10 @@ Map<String, dynamic> _maintenanceJson() => {
   'notes': 'Replace oil filter',
   'createdAt': '2026-12-01T00:00:00Z',
   'updatedAt': '2026-12-01T00:00:00Z',
+};
+
+Map<String, dynamic> _maintenanceJsonForPage(int index) => {
+  ..._maintenanceJson(),
+  'id': 'maintenance-${index.toString().padLeft(2, '0')}',
+  'vehicleName': 'Vehicle $index',
 };
