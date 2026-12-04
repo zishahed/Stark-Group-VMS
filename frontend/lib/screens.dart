@@ -1160,36 +1160,8 @@ class _VehicleFormDialogState extends State<VehicleFormDialog> {
   String? _createdVehicleId;
   bool _allowClose = false;
 
-  static const types = [
-    'SEDAN',
-    'HATCHBACK',
-    'SUV',
-    'JEEP',
-    'MICROBUS',
-    'MINIBUS',
-    'BUS',
-    'TRUCK',
-    'PICKUP',
-    'DOUBLE_CAB_PICKUP',
-    'VAN',
-    'DELIVERY_VAN',
-    'MOTORBIKE',
-    'SCOOTER',
-    'AUTO_RICKSHAW',
-    'TAXI',
-    'AMBULANCE',
-    'TRACTOR',
-    'SPECIAL_PURPOSE',
-    'OTHER',
-  ];
-  static const fuels = [
-    'PETROL',
-    'DIESEL',
-    'CNG',
-    'HYBRID',
-    'ELECTRIC',
-    'OTHER',
-  ];
+  static const types = vehicleTypeOptions;
+  static const fuels = vehicleFuelTypeOptions;
   static const statuses = ['ACTIVE', 'INACTIVE'];
 
   @override

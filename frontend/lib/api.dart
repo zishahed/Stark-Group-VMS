@@ -10,6 +10,38 @@ const apiBaseUrl = String.fromEnvironment(
   defaultValue: 'http://localhost:8080',
 );
 
+const vehicleTypeOptions = [
+  'SEDAN',
+  'HATCHBACK',
+  'SUV',
+  'JEEP',
+  'MICROBUS',
+  'MINIBUS',
+  'BUS',
+  'TRUCK',
+  'PICKUP',
+  'DOUBLE_CAB_PICKUP',
+  'VAN',
+  'DELIVERY_VAN',
+  'MOTORBIKE',
+  'SCOOTER',
+  'AUTO_RICKSHAW',
+  'TAXI',
+  'AMBULANCE',
+  'TRACTOR',
+  'SPECIAL_PURPOSE',
+  'OTHER',
+];
+const vehicleFuelTypeOptions = [
+  'PETROL',
+  'DIESEL',
+  'CNG',
+  'HYBRID',
+  'ELECTRIC',
+  'OTHER',
+];
+const vehicleStatusFilterOptions = ['ACTIVE', 'MAINTENANCE', 'INACTIVE'];
+
 class ApiException implements Exception {
   final String message;
   final int status;
@@ -581,14 +613,23 @@ class ApiClient {
     int page = 0,
     String search = '',
     int size = 6,
+    String? status,
+    String? vehicleType,
+    String? fuelType,
+    String sortBy = 'createdAt',
+    String direction = 'desc',
   }) async {
-    final query = Uri(
-      queryParameters: {
-        'page': '$page',
-        'size': '$size',
-        if (search.isNotEmpty) 'search': search,
-      },
-    ).query;
+    final parameters = <String, String>{
+      'page': '$page',
+      'size': '$size',
+      'sortBy': sortBy,
+      'direction': direction,
+    };
+    if (search.isNotEmpty) parameters['search'] = search;
+    if (status != null) parameters['status'] = status;
+    if (vehicleType != null) parameters['vehicleType'] = vehicleType;
+    if (fuelType != null) parameters['fuelType'] = fuelType;
+    final query = Uri(queryParameters: parameters).query;
     final data = await _request('GET', '/api/v1/vehicles?$query');
     return VehiclePage.fromJson(data as Map<String, dynamic>);
   }
@@ -619,6 +660,15 @@ class ApiClient {
 
   Future<void> updateVehicle(String id, Map<String, dynamic> body) async {
     await _request('PUT', '/api/v1/vehicles/$id', body: body);
+  }
+
+  Future<Vehicle> changeVehicleStatus(String id, String status) async {
+    final data = await _request(
+      'PATCH',
+      '/api/v1/vehicles/$id/status',
+      body: {'status': status},
+    );
+    return Vehicle.fromJson(data as Map<String, dynamic>);
   }
 
   Future<void> deleteVehicle(String id) async {

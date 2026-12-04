@@ -96,6 +96,13 @@ public class Vehicle {
         }
     }
 
+    public void changeOperationalStatus(VehicleStatus newStatus) {
+        if (newStatus != VehicleStatus.MAINTENANCE) {
+            preMaintenanceStatus = null;
+        }
+        status = newStatus;
+    }
+
     @PrePersist void beforeInsert() { createdAt = Instant.now(); updatedAt = createdAt; }
     @PreUpdate void beforeUpdate() { updatedAt = Instant.now(); }
 

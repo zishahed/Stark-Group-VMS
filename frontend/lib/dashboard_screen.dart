@@ -63,6 +63,11 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
   bool _alertsLoading = true;
   bool _archiving = false;
   String _appliedSearch = '';
+  String? _statusFilter;
+  String? _vehicleTypeFilter;
+  String? _fuelTypeFilter;
+  String _sortBy = 'createdAt';
+  String _sortDirection = 'desc';
   int _currentPage = 0;
   int _loadGeneration = 0;
 
@@ -98,6 +103,11 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
           page: requestedPage,
           size: _pageSize,
           search: _appliedSearch,
+          status: _statusFilter,
+          vehicleType: _vehicleTypeFilter,
+          fuelType: _fuelTypeFilter,
+          sortBy: _sortBy,
+          direction: _sortDirection,
         ),
         widget.api.getFleetSummary(),
       ]);
@@ -140,6 +150,23 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
 
   void _applySearch() {
     _appliedSearch = _search.text.trim();
+    _reload(page: 0);
+  }
+
+  void _applyRegistryFilters({
+    String? status,
+    String? vehicleType,
+    String? fuelType,
+    required String sortBy,
+    required String direction,
+  }) {
+    setState(() {
+      _statusFilter = status;
+      _vehicleTypeFilter = vehicleType;
+      _fuelTypeFilter = fuelType;
+      _sortBy = sortBy;
+      _sortDirection = direction;
+    });
     _reload(page: 0);
   }
 
@@ -454,6 +481,9 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                               key: _notificationKey,
                               alertCount: _alerts.length,
                               selected: _drawerOpen && _notificationsInDrawer,
+                              maintenanceSelected: _maintenanceModule,
+                              onRegistryTap: _openVehicleRegistry,
+                              onMaintenanceTap: _openMaintenanceModule,
                               onNotificationsTap: _toggleNotifications,
                             ),
                           ),
@@ -484,16 +514,14 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                                             summary: _summary,
                                             loading:
                                                 _loading && _summary == null,
-                                            maintenanceSelected:
-                                                _maintenanceModule,
-                                            onRegistryTap: _openVehicleRegistry,
-                                            onMaintenanceTap:
-                                                _openMaintenanceModule,
                                           ),
                                           const SizedBox(height: 14),
                                           SizedBox(
                                             height: comingSoonHeight,
-                                            child: const _ComingSoonCard(),
+                                            child: _ComingSoonCard(
+                                              loading: _loading,
+                                              onApply: _applyRegistryFilters,
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -732,56 +760,351 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
   }
 }
 
-class _ComingSoonCard extends StatelessWidget {
-  const _ComingSoonCard();
+class _ComingSoonCard extends StatefulWidget {
+  final bool loading;
+  final void Function({
+    String? status,
+    String? vehicleType,
+    String? fuelType,
+    required String sortBy,
+    required String direction,
+  })
+  onApply;
+
+  const _ComingSoonCard({required this.loading, required this.onApply});
+
+  @override
+  State<_ComingSoonCard> createState() => _ComingSoonCardState();
+}
+
+class _ComingSoonCardState extends State<_ComingSoonCard> {
+  String _status = '';
+  String _vehicleType = '';
+  String _fuelType = '';
+  String _sortBy = 'createdAt';
+  String _direction = 'desc';
+  Timer? _applyTimer;
+
+  static const _sortOptions = {
+    'vehicleName': 'Vehicle name',
+    'numberPlate': 'Number plate',
+    'manufacturer': 'Manufacturer',
+    'manufactureYear': 'Manufacture year',
+    'createdAt': 'Date added',
+    'updatedAt': 'Last updated',
+  };
+
+  void _updateAndScheduleApply(VoidCallback update) {
+    setState(update);
+    _applyTimer?.cancel();
+    _applyTimer = Timer(const Duration(milliseconds: 350), () {
+      _applyTimer = null;
+      if (mounted) _apply();
+    });
+  }
+
+  void _apply() {
+    _applyTimer?.cancel();
+    _applyTimer = null;
+    widget.onApply(
+      status: _status.isEmpty ? null : _status,
+      vehicleType: _vehicleType.isEmpty ? null : _vehicleType,
+      fuelType: _fuelType.isEmpty ? null : _fuelType,
+      sortBy: _sortBy,
+      direction: _direction,
+    );
+  }
+
+  void _clear() {
+    _applyTimer?.cancel();
+    _applyTimer = null;
+    setState(() {
+      _status = '';
+      _vehicleType = '';
+      _fuelType = '';
+      _sortBy = 'createdAt';
+      _direction = 'desc';
+    });
+    widget.onApply(sortBy: 'createdAt', direction: 'desc');
+  }
+
+  @override
+  void dispose() {
+    _applyTimer?.cancel();
+    super.dispose();
+  }
+
+  Widget _dropdown({
+    required String value,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return DropdownButtonFormField<String>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        isDense: true,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 11,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(9),
+          borderSide: const BorderSide(color: _border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(9),
+          borderSide: const BorderSide(color: _pine, width: 1.2),
+        ),
+      ),
+      style: const TextStyle(color: _pine, fontSize: 12),
+      items: items,
+      onChanged: widget.loading ? null : onChanged,
+    );
+  }
+
+  Widget _statusOption({
+    required String label,
+    required String value,
+    required Color dotColor,
+  }) {
+    final selected = _status == value;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 4, bottom: 4),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: widget.loading
+                ? null
+                : () => _updateAndScheduleApply(() => _status = value),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xFFE4F0E9) : Colors.white,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: selected ? const Color(0xFFB7D3C2) : _border,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: selected ? _pine : const Color(0xFF414841),
+                        fontSize: 10.5,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
         color: _panel,
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: const Color(0xFFE3E8E1)),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: _border),
       ),
-      padding: const EdgeInsets.all(18),
-      child: Center(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: _border),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _pine.withValues(alpha: .06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
+      padding: const EdgeInsets.all(15),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE4F0E9),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: const Icon(Icons.tune_rounded, color: _pine, size: 19),
+                ),
+                const SizedBox(width: 9),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Filters',
+                        style: TextStyle(
+                          color: _pine,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Refine your vehicle list',
+                        style: TextStyle(color: _muted, fontSize: 10.5),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: widget.loading ? null : _clear,
+                  tooltip: 'Reset filters',
+                  style: IconButton.styleFrom(
+                    foregroundColor: _pine,
+                    backgroundColor: Colors.white,
+                    hoverColor: forest.withValues(alpha: .10),
+                    fixedSize: const Size.square(36),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: const BorderSide(color: _border),
                     ),
-                  ],
+                  ),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
                 ),
-                child: const Icon(
-                  Icons.handyman_outlined,
-                  color: _amber,
-                  size: 26,
+              ],
+            ),
+            const SizedBox(height: 14),
+            const Divider(height: 1, color: _border),
+            const SizedBox(height: 13),
+            Row(
+              children: [
+                _statusOption(
+                  label: 'All vehicles',
+                  value: '',
+                  dotColor: const Color(0xFF8DA8BC),
                 ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'More features are coming',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _pine,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  height: 1.3,
+                _statusOption(
+                  label: 'Active',
+                  value: 'ACTIVE',
+                  dotColor: const Color(0xFF3B9A6C),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+            Row(
+              children: [
+                _statusOption(
+                  label: 'Maintenance',
+                  value: 'MAINTENANCE',
+                  dotColor: _amber,
+                ),
+                _statusOption(
+                  label: 'Inactive',
+                  value: 'INACTIVE',
+                  dotColor: accent,
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            _dropdown(
+              value: _vehicleType,
+              items: [
+                const DropdownMenuItem(
+                  value: '',
+                  child: Text('All vehicle types'),
+                ),
+                for (final option in vehicleTypeOptions)
+                  DropdownMenuItem(value: option, child: Text(_nice(option))),
+              ],
+              onChanged: (value) =>
+                  _updateAndScheduleApply(() => _vehicleType = value ?? ''),
+            ),
+            const SizedBox(height: 9),
+            _dropdown(
+              value: _fuelType,
+              items: [
+                const DropdownMenuItem(
+                  value: '',
+                  child: Text('All fuel types'),
+                ),
+                for (final option in vehicleFuelTypeOptions)
+                  DropdownMenuItem(value: option, child: Text(_nice(option))),
+              ],
+              onChanged: (value) =>
+                  _updateAndScheduleApply(() => _fuelType = value ?? ''),
+            ),
+            const SizedBox(height: 13),
+            const Divider(height: 1, color: _border),
+            const SizedBox(height: 13),
+            Row(
+              children: [
+                Expanded(
+                  child: _dropdown(
+                    value: _sortBy,
+                    items: [
+                      for (final entry in _sortOptions.entries)
+                        DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
+                    ],
+                    onChanged: (value) => _updateAndScheduleApply(
+                      () => _sortBy = value ?? 'createdAt',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 7),
+                SizedBox(
+                  width: 38,
+                  height: 42,
+                  child: OutlinedButton(
+                    onPressed: widget.loading
+                        ? null
+                        : () {
+                            _updateAndScheduleApply(() {
+                              _direction = _direction == 'desc'
+                                  ? 'asc'
+                                  : 'desc';
+                            });
+                          },
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      side: const BorderSide(color: _border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                    ),
+                    child: Icon(
+                      _direction == 'desc'
+                          ? Icons.arrow_downward_rounded
+                          : Icons.arrow_upward_rounded,
+                      color: _pine,
+                      size: 19,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Text(
+              _direction == 'desc' ? 'Descending order' : 'Ascending order',
+              style: const TextStyle(color: _muted, fontSize: 10.5),
+            ),
+          ],
         ),
       ),
     );
@@ -983,17 +1306,8 @@ class _RegistrySkeleton extends StatelessWidget {
 class _DashboardSidebar extends StatelessWidget {
   final FleetSummary? summary;
   final bool loading;
-  final bool maintenanceSelected;
-  final VoidCallback onRegistryTap;
-  final VoidCallback onMaintenanceTap;
 
-  const _DashboardSidebar({
-    required this.summary,
-    required this.loading,
-    required this.maintenanceSelected,
-    required this.onRegistryTap,
-    required this.onMaintenanceTap,
-  });
+  const _DashboardSidebar({required this.summary, required this.loading});
 
   @override
   Widget build(BuildContext context) {
@@ -1008,23 +1322,6 @@ class _DashboardSidebar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _ModuleNavButton(
-            label: 'Vehicle registry',
-            icon: Icons.directions_car_filled_outlined,
-            selected: !maintenanceSelected,
-            onTap: onRegistryTap,
-          ),
-          const SizedBox(height: 7),
-          _ModuleNavButton(
-            label: 'Maintenance',
-            icon: Icons.handyman_outlined,
-            selected: maintenanceSelected,
-            onTap: onMaintenanceTap,
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, color: _border),
-          ),
           const Text(
             'FLEET OVERVIEW',
             style: TextStyle(
@@ -1065,59 +1362,6 @@ class _DashboardSidebar extends StatelessWidget {
           ],
           const SizedBox(height: 8),
         ],
-      ),
-    );
-  }
-}
-
-class _ModuleNavButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ModuleNavButton({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? const Color(0xFFE5F0E7) : Colors.transparent,
-      borderRadius: BorderRadius.circular(13),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(13),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(
-              color: selected ? const Color(0xFFBCD2C1) : Colors.transparent,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 19, color: selected ? forest : _muted),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: selected ? _pine : _muted,
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -2185,12 +2429,18 @@ class _LocalNotification {
 class _NotificationsCard extends StatefulWidget {
   final int alertCount;
   final bool selected;
+  final bool maintenanceSelected;
+  final VoidCallback onRegistryTap;
+  final VoidCallback onMaintenanceTap;
   final VoidCallback onNotificationsTap;
 
   const _NotificationsCard({
     super.key,
     required this.alertCount,
     required this.selected,
+    required this.maintenanceSelected,
+    required this.onRegistryTap,
+    required this.onMaintenanceTap,
     required this.onNotificationsTap,
   });
 
@@ -2216,6 +2466,30 @@ class _NotificationsCardState extends State<_NotificationsCard> {
     setState(() => _current = null);
   }
 
+  Widget _moduleAction({
+    required String tooltip,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        foregroundColor: selected ? Colors.white : _pine,
+        backgroundColor: selected ? forest : Colors.white,
+        hoverColor: forest.withValues(alpha: .10),
+        highlightColor: forest.withValues(alpha: .20),
+        fixedSize: const Size.square(40),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+          side: BorderSide(color: selected ? forest : _border),
+        ),
+      ),
+      icon: Icon(icon, size: 19),
+    );
+  }
+
   @override
   void dispose() {
     _autoHideTimer?.cancel();
@@ -2229,9 +2503,19 @@ class _NotificationsCardState extends State<_NotificationsCard> {
 
     return Row(
       children: [
-        _ReservedActionSlot(icon: Icons.tune_rounded),
+        _moduleAction(
+          tooltip: 'Vehicle registry',
+          icon: Icons.directions_car_filled_outlined,
+          selected: !widget.maintenanceSelected,
+          onPressed: widget.onRegistryTap,
+        ),
         const SizedBox(width: 4),
-        _ReservedActionSlot(icon: Icons.more_horiz_rounded),
+        _moduleAction(
+          tooltip: 'Maintenance',
+          icon: Icons.handyman_outlined,
+          selected: widget.maintenanceSelected,
+          onPressed: widget.onMaintenanceTap,
+        ),
         const SizedBox(width: 4),
         if (item != null)
           Expanded(
@@ -2287,8 +2571,13 @@ class _NotificationsCardState extends State<_NotificationsCard> {
               ),
             ),
           )
-        else
+        else ...[
+          _ReservedActionSlot(icon: Icons.tune_rounded),
+          const SizedBox(width: 4),
+          _ReservedActionSlot(icon: Icons.more_horiz_rounded),
+          const SizedBox(width: 4),
           const Spacer(),
+        ],
         const SizedBox(width: 4),
         Stack(
           clipBehavior: Clip.none,

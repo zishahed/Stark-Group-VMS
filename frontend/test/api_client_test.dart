@@ -50,4 +50,90 @@ void main() {
     expect(body['completedDate'], '2026-12-04');
     expect(record.maintenanceStatus, MaintenanceStatus.completed);
   });
+
+  test('vehicle status changes use the dedicated PATCH endpoint', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      return http.Response(
+        jsonEncode({
+          'id': 'vehicle-id',
+          'vehicleName': 'Fleet van',
+          'manufacturer': 'Toyota',
+          'model': 'Hiace',
+          'color': 'White',
+          'numberPlate': 'DHAKA-METRO-CHA-11-1234',
+          'vehicleType': 'VAN',
+          'fuelType': 'DIESEL',
+          'status': 'INACTIVE',
+          'assignedDepot': 'Central depot',
+          'notes': '',
+          'seatCapacity': 12,
+          'engineCc': 2800,
+          'manufactureYear': 2024,
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    final api = ApiClient(httpClient: client);
+    addTearDown(api.close);
+
+    final vehicle = await api.changeVehicleStatus('vehicle-id', 'INACTIVE');
+
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'PATCH');
+    expect(requests.single.url.path, '/api/v1/vehicles/vehicle-id/status');
+    final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+    expect(body['status'], 'INACTIVE');
+    expect(vehicle.status, 'INACTIVE');
+  });
+
+  test(
+    'vehicle listing sends filters, sorting, and pagination parameters',
+    () async {
+      late http.Request request;
+      final api = ApiClient(
+        httpClient: MockClient((incoming) async {
+          request = incoming;
+          return http.Response(
+            jsonEncode({
+              'items': [],
+              'total': 0,
+              'page': 0,
+              'size': 10,
+              'totalPages': 0,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(api.close);
+
+      await api.listVehicles(
+        page: 0,
+        size: 10,
+        search: 'toyota',
+        status: 'ACTIVE',
+        vehicleType: 'SUV',
+        fuelType: 'DIESEL',
+        sortBy: 'numberPlate',
+        direction: 'asc',
+      );
+
+      expect(request.method, 'GET');
+      expect(request.url.path, '/api/v1/vehicles');
+      expect(request.url.queryParameters, {
+        'page': '0',
+        'size': '10',
+        'search': 'toyota',
+        'status': 'ACTIVE',
+        'vehicleType': 'SUV',
+        'fuelType': 'DIESEL',
+        'sortBy': 'numberPlate',
+        'direction': 'asc',
+      });
+    },
+  );
 }

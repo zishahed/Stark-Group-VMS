@@ -3,9 +3,13 @@ package com.vms.backend.vehicle;
 import com.vms.backend.maintenance.MaintenanceRecordRepository;
 import com.vms.backend.maintenance.MaintenanceStatus;
 import java.time.Year;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Sort.Direction;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -15,6 +19,15 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class VehicleService {
+    private static final Set<String> SORT_FIELDS = Set.of(
+        "vehicleName",
+        "numberPlate",
+        "manufacturer",
+        "manufactureYear",
+        "createdAt",
+        "updatedAt"
+    );
+
     private final VehicleRepository vehicles;
     private final MaintenanceRecordRepository maintenanceRecords;
 
@@ -26,7 +39,17 @@ public class VehicleService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<VehicleResponse> list(Jwt jwt, int page, int size, String search) {
+    public PageResponse<VehicleResponse> list(
+            Jwt jwt,
+            int page,
+            int size,
+            String search,
+            VehicleStatus status,
+            VehicleType vehicleType,
+            FuelType fuelType,
+            String assignmentStatus,
+            String sortBy,
+            String direction) {
         if (page < 0 || size < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid pagination parameters");
         }
@@ -34,8 +57,59 @@ public class VehicleService {
         if (q.length() > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search is too long");
         }
-        var pageable = PageRequest.of(page, Math.min(size, 50), Sort.by("createdAt").descending());
-        return PageResponse.from(vehicles.search(owner(jwt), q, pageable).map(VehicleResponse::from));
+        if (assignmentStatus != null && !assignmentStatus.isBlank()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Assignment filtering is unavailable until driver assignments are implemented"
+            );
+        }
+        String sortField = sortBy == null ? "createdAt" : sortBy.trim();
+        if (!SORT_FIELDS.contains(sortField)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Unsupported sort field"
+            );
+        }
+        String normalizedDirection = direction == null
+            ? "desc"
+            : direction.trim().toLowerCase(Locale.ROOT);
+        Direction sortDirection = switch (normalizedDirection) {
+            case "asc" -> Direction.ASC;
+            case "desc" -> Direction.DESC;
+            default -> throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Sort direction must be asc or desc"
+            );
+        };
+
+        Specification<Vehicle> specification = VehicleSpecification
+            .ownedBy(owner(jwt))
+            .and(VehicleSpecification.notDeleted());
+        if (status != null) {
+            specification = specification.and(
+                VehicleSpecification.hasStatus(status));
+        }
+        if (vehicleType != null) {
+            specification = specification.and(
+                VehicleSpecification.hasVehicleType(vehicleType));
+        }
+        if (fuelType != null) {
+            specification = specification.and(
+                VehicleSpecification.hasFuelType(fuelType));
+        }
+        if (!q.isEmpty()) {
+            specification = specification.and(
+                VehicleSpecification.matchesSearch(q));
+        }
+
+        Sort sort = Sort.by(
+            new Sort.Order(sortDirection, sortField),
+            new Sort.Order(sortDirection, "id")
+        );
+        var pageable = PageRequest.of(page, Math.min(size, 50), sort);
+        return PageResponse.from(
+            vehicles.findAll(specification, pageable).map(VehicleResponse::from)
+        );
     }
 
     @Transactional(readOnly = true)
@@ -115,6 +189,29 @@ public class VehicleService {
         return VehicleResponse.from(
             vehicles.saveAndFlush(vehicle)
         );
+    }
+
+    @Transactional
+    public VehicleResponse changeStatus(
+            Jwt jwt,
+            UUID id,
+            VehicleStatusRequest request) {
+        var vehicle = ownedForUpdate(jwt, id);
+        if (maintenanceRecords.existsByVehicleIdAndMaintenanceStatus(
+                id, MaintenanceStatus.IN_PROGRESS)) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Vehicle status cannot change while maintenance is in progress"
+            );
+        }
+        if (request.status() == VehicleStatus.MAINTENANCE) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Set vehicle maintenance status through a maintenance record"
+            );
+        }
+        vehicle.changeOperationalStatus(request.status());
+        return VehicleResponse.from(vehicles.saveAndFlush(vehicle));
     }
 
     @Transactional
