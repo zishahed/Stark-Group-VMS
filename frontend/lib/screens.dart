@@ -550,7 +550,7 @@ class _DashboardFooter extends StatelessWidget {
         ),
         SizedBox(height: 5),
         Text(
-          'Vehicle management system v1.0.0',
+          'Vehicle management system v2.0.0',
           style: TextStyle(
             color: _pine,
             fontSize: 11.5,
