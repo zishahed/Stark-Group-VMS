@@ -7,12 +7,19 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -28,6 +35,9 @@ import org.springframework.core.env.Environment;
 class BackendApplicationTests {
     @Autowired
     private Environment environment;
+
+    @Autowired
+    private JwtEncoder jwtEncoder;
 
     @LocalServerPort
     private int port;
@@ -57,6 +67,35 @@ class BackendApplicationTests {
             "true",
             response.headers().firstValue("Access-Control-Allow-Credentials")
                 .orElse(null));
+    }
+
+    @Test
+    void consolidatedDashboardSummaryEndpointIsRegisteredAndAuthenticated()
+            throws Exception {
+        Instant now = Instant.now();
+        String token = jwtEncoder.encode(JwtEncoderParameters.from(
+            JwsHeader.with(MacAlgorithm.HS256).build(),
+            JwtClaimsSet.builder()
+                .issuer("vms-api")
+                .subject(UUID.randomUUID().toString())
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(60))
+                .build()
+        )).getTokenValue();
+
+        var request = HttpRequest.newBuilder(URI.create(
+                "http://localhost:" + port + "/api/v1/dashboard/summary"))
+            .header("Authorization", "Bearer " + token)
+            .GET()
+            .build();
+        var response = HttpClient.newHttpClient().send(
+            request, HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, response.statusCode(), response.body());
+        assertTrue(response.body().contains("\"vehicles\""));
+        assertTrue(response.body().contains("\"drivers\""));
+        assertTrue(response.body().contains("\"documents\""));
+        assertTrue(response.body().contains("\"maintenance\""));
     }
 
     @Test

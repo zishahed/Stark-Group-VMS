@@ -432,6 +432,121 @@ class FleetSummary {
   );
 }
 
+class DashboardSummary {
+  final DashboardVehicleSummary vehicles;
+  final DashboardDriverSummary drivers;
+  final DashboardDocumentSummary documents;
+  final DashboardMaintenanceSummary maintenance;
+
+  const DashboardSummary({
+    required this.vehicles,
+    required this.drivers,
+    required this.documents,
+    required this.maintenance,
+  });
+
+  factory DashboardSummary.fromJson(Map<String, dynamic> json) =>
+      DashboardSummary(
+        vehicles: DashboardVehicleSummary.fromJson(
+          json['vehicles'] as Map<String, dynamic>,
+        ),
+        drivers: DashboardDriverSummary.fromJson(
+          json['drivers'] as Map<String, dynamic>,
+        ),
+        documents: DashboardDocumentSummary.fromJson(
+          json['documents'] as Map<String, dynamic>,
+        ),
+        maintenance: DashboardMaintenanceSummary.fromJson(
+          json['maintenance'] as Map<String, dynamic>,
+        ),
+      );
+}
+
+class DashboardVehicleSummary {
+  final int total, active, maintenance, inactive, assigned, unassigned;
+
+  const DashboardVehicleSummary({
+    required this.total,
+    required this.active,
+    required this.maintenance,
+    required this.inactive,
+    required this.assigned,
+    required this.unassigned,
+  });
+
+  factory DashboardVehicleSummary.fromJson(Map<String, dynamic> json) =>
+      DashboardVehicleSummary(
+        total: json['total'] as int,
+        active: json['active'] as int,
+        maintenance: json['maintenance'] as int,
+        inactive: json['inactive'] as int,
+        assigned: json['assigned'] as int,
+        unassigned: json['unassigned'] as int,
+      );
+}
+
+class DashboardDriverSummary {
+  final int total, assigned, available, onLeave;
+
+  const DashboardDriverSummary({
+    required this.total,
+    required this.assigned,
+    required this.available,
+    required this.onLeave,
+  });
+
+  factory DashboardDriverSummary.fromJson(Map<String, dynamic> json) =>
+      DashboardDriverSummary(
+        total: json['total'] as int,
+        assigned: json['assigned'] as int,
+        available: json['available'] as int,
+        onLeave: json['onLeave'] as int,
+      );
+}
+
+class DashboardDocumentSummary {
+  final int total, valid, expiringSoon, expired, notApplicable;
+
+  const DashboardDocumentSummary({
+    required this.total,
+    required this.valid,
+    required this.expiringSoon,
+    required this.expired,
+    required this.notApplicable,
+  });
+
+  factory DashboardDocumentSummary.fromJson(Map<String, dynamic> json) =>
+      DashboardDocumentSummary(
+        total: json['total'] as int,
+        valid: json['valid'] as int,
+        expiringSoon: json['expiringSoon'] as int,
+        expired: json['expired'] as int,
+        notApplicable: json['notApplicable'] as int,
+      );
+}
+
+class DashboardMaintenanceSummary {
+  final int inProgress, completedThisMonth, scheduled;
+  final String monthlyCost, currency;
+
+  const DashboardMaintenanceSummary({
+    required this.inProgress,
+    required this.completedThisMonth,
+    required this.scheduled,
+    required this.monthlyCost,
+    required this.currency,
+  });
+
+  factory DashboardMaintenanceSummary.fromJson(Map<String, dynamic> json) =>
+      DashboardMaintenanceSummary(
+        inProgress: json['inProgress'] as int,
+        completedThisMonth: json['completedThisMonth'] as int,
+        scheduled: json['scheduled'] as int,
+        monthlyCost: json['monthlyCost'].toString(),
+        currency: json['currency'] as String,
+      );
+}
+
 class Driver {
   final String id;
   final String fullName;
@@ -750,6 +865,11 @@ class ApiClient {
   Future<FleetSummary> getFleetSummary() async {
     final data = await _request('GET', '/api/v1/vehicles/summary');
     return FleetSummary.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<DashboardSummary> getDashboardSummary() async {
+    final data = await _request('GET', '/api/v1/dashboard/summary');
+    return DashboardSummary.fromJson(data as Map<String, dynamic>);
   }
 
   Future<Vehicle> getVehicle(String id) async {

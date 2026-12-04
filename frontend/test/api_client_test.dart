@@ -6,6 +6,60 @@ import 'package:http/testing.dart';
 import 'package:frontend/api.dart';
 
 void main() {
+  test('dashboard summary uses the consolidated summary endpoint', () async {
+    late http.Request request;
+    final api = ApiClient(
+      httpClient: MockClient((incoming) async {
+        request = incoming;
+        return http.Response(
+          jsonEncode({
+            'vehicles': {
+              'total': 4,
+              'active': 2,
+              'maintenance': 1,
+              'inactive': 1,
+              'assigned': 2,
+              'unassigned': 2,
+            },
+            'drivers': {
+              'total': 3,
+              'assigned': 2,
+              'available': 1,
+              'onLeave': 0,
+            },
+            'documents': {
+              'total': 6,
+              'valid': 2,
+              'expiringSoon': 1,
+              'expired': 1,
+              'notApplicable': 2,
+            },
+            'maintenance': {
+              'inProgress': 1,
+              'completedThisMonth': 2,
+              'scheduled': 1,
+              'monthlyCost': 86500.00,
+              'currency': 'BDT',
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(api.close);
+
+    final summary = await api.getDashboardSummary();
+
+    expect(request.method, 'GET');
+    expect(request.url.path, '/api/v1/dashboard/summary');
+    expect(summary.vehicles.total, 4);
+    expect(summary.drivers.available, 1);
+    expect(summary.documents.notApplicable, 2);
+    expect(summary.maintenance.monthlyCost, '86500.0');
+    expect(summary.maintenance.currency, 'BDT');
+  });
+
   test('maintenance completion sends a PATCH request', () async {
     final requests = <http.Request>[];
     final client = MockClient((request) async {

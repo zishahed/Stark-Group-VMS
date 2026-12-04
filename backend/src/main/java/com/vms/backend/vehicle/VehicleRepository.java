@@ -30,6 +30,23 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID>,
     long countByOwnerIdAndDeletedFalse(UUID ownerId);
     long countByOwnerIdAndDeletedFalseAndStatus(UUID ownerId, VehicleStatus status);
 
+    @Query(value = """
+        SELECT COUNT(v.id) AS total,
+               COALESCE(SUM(CASE WHEN v.vehicle_status = 'ACTIVE' THEN 1 ELSE 0 END), 0) AS active,
+               COALESCE(SUM(CASE WHEN v.vehicle_status = 'MAINTENANCE' THEN 1 ELSE 0 END), 0) AS maintenance,
+               COALESCE(SUM(CASE WHEN v.vehicle_status = 'INACTIVE' THEN 1 ELSE 0 END), 0) AS inactive,
+               COUNT(a.id) AS assigned,
+               COALESCE(SUM(CASE
+                   WHEN a.id IS NULL THEN 1
+                   ELSE 0
+               END), 0) AS unassigned
+        FROM vehicles v
+        LEFT JOIN driver_assignments a
+            ON a.vehicle_id = v.id AND a.ended_at IS NULL
+        WHERE v.owner_id = :ownerId AND v.is_deleted = false
+        """, nativeQuery = true)
+    List<Object[]> dashboardSummary(@Param("ownerId") UUID ownerId);
+
     @Query("""
         SELECT COUNT(a) FROM DriverAssignment a
         JOIN a.vehicle v

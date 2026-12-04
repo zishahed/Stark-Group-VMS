@@ -11,6 +11,38 @@ import org.springframework.data.repository.query.Param;
 
 public interface MaintenanceRecordRepository
         extends JpaRepository<MaintenanceRecord, UUID> {
+    @Query(value = """
+        SELECT COALESCE(SUM(CASE
+                   WHEN m.maintenance_status = 'IN_PROGRESS' THEN 1
+                   ELSE 0
+               END), 0) AS in_progress,
+               COALESCE(SUM(CASE
+                   WHEN m.maintenance_status = 'COMPLETED'
+                    AND EXTRACT(YEAR FROM m.completed_date) =
+                        EXTRACT(YEAR FROM CURRENT_DATE)
+                    AND EXTRACT(MONTH FROM m.completed_date) =
+                        EXTRACT(MONTH FROM CURRENT_DATE) THEN 1
+                   ELSE 0
+               END), 0) AS completed_this_month,
+               COALESCE(SUM(CASE
+                   WHEN m.maintenance_status = 'SCHEDULED' THEN 1
+                   ELSE 0
+               END), 0) AS scheduled,
+               COALESCE(SUM(CASE
+                   WHEN m.maintenance_status = 'COMPLETED'
+                    AND EXTRACT(YEAR FROM m.completed_date) =
+                        EXTRACT(YEAR FROM CURRENT_DATE)
+                    AND EXTRACT(MONTH FROM m.completed_date) =
+                        EXTRACT(MONTH FROM CURRENT_DATE)
+                   THEN COALESCE(m.cost, 0)
+                   ELSE 0
+               END), 0) AS monthly_cost
+        FROM maintenance_records m
+        JOIN vehicles v ON v.id = m.vehicle_id
+        WHERE v.owner_id = :ownerId AND v.is_deleted = false
+        """, nativeQuery = true)
+    List<Object[]> dashboardSummary(@Param("ownerId") UUID ownerId);
+
     @Query("""
         SELECT m FROM MaintenanceRecord m
         JOIN FETCH m.vehicle v

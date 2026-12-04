@@ -51,3 +51,13 @@ CREATE INDEX ix_driver_assignments_vehicle_history
     ON driver_assignments (vehicle_id, assigned_at DESC);
 CREATE INDEX ix_driver_assignments_driver_history
     ON driver_assignments (driver_id, assigned_at DESC);
+
+CREATE UNIQUE INDEX ux_drivers_owner_phone_active
+    ON drivers (owner_id, btrim(phone_number))
+    WHERE is_deleted = false;
+
+CREATE UNIQUE INDEX ux_drivers_owner_email_active
+    ON drivers (owner_id, lower(btrim(email)))
+    WHERE is_deleted = false
+        AND email IS NOT NULL
+        AND btrim(email) <> '';

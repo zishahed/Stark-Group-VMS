@@ -57,6 +57,42 @@ void main() {
             headers: {'content-type': 'application/json'},
           );
         }
+        if (request.url.path == '/api/v1/dashboard/summary') {
+          return http.Response(
+            jsonEncode({
+              'vehicles': {
+                'total': 4,
+                'active': 2,
+                'maintenance': 1,
+                'inactive': 1,
+                'assigned': 2,
+                'unassigned': 2,
+              },
+              'drivers': {
+                'total': 3,
+                'assigned': 2,
+                'available': 1,
+                'onLeave': 0,
+              },
+              'documents': {
+                'total': 6,
+                'valid': 2,
+                'expiringSoon': 1,
+                'expired': 1,
+                'notApplicable': 2,
+              },
+              'maintenance': {
+                'inProgress': 1,
+                'completedThisMonth': 2,
+                'scheduled': 1,
+                'monthlyCost': 86500.00,
+                'currency': 'BDT',
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         return http.Response('', 404);
       }),
     );
@@ -97,6 +133,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Save driver'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Dashboard'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fleet dashboard'), findsOneWidget);
+    expect(find.text('No expiry tracking'), findsOneWidget);
+    expect(find.text('BDT 86,500'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
