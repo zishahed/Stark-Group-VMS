@@ -8,7 +8,7 @@ EMAIL="vms.smoke.$SUFFIX@example.com"
 PASS="test-password-$SUFFIX"
 
 printf 'Health: '
-curl -fsS "$API/api/v1/health" | jq .
+curl -fsS "$API/api/v2/health" | jq .
 
 printf '\nChecking anonymous requests are blocked (expect 401)...\n'
 code="$(curl -s -o /dev/null -w '%{http_code}' "$API/api/v1/vehicles")"
@@ -26,7 +26,7 @@ PLATE="DHAKA METRO - GHA - 99 - $plate_num"
 body="$(jq -n --arg plate "$PLATE" '{
   vehicleName:"QA Demo", manufacturer:"Toyota", model:"Land Cruiser",
   color:"White", seatCapacity:7, numberPlate:$plate, engineCc:2800,
-  vehicleType:"SUV", fuelType:"DIESEL", status:"AVAILABLE",
+  vehicleType:"SUV", fuelType:"DIESEL", status:"ACTIVE",
   assignedDepot:"QA Depot", manufactureYear:2020, notes:"Smoke test"
 }')"
 
