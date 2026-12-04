@@ -53,25 +53,6 @@ class _DashboardSummaryScreenState extends State<DashboardSummaryScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Fleet dashboard',
-                style: TextStyle(
-                  color: ink,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Refresh dashboard summary',
-              onPressed: _loading ? null : _load,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-        ),
         if (_error != null && summary != null)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
@@ -120,14 +101,10 @@ class _DashboardSummaryScreenState extends State<DashboardSummaryScreen> {
         else
           Expanded(
             child: LayoutBuilder(
-              builder: (context, constraints) {
+              builder: (context, _) {
                 final data = summary!;
-                const columns = 2;
                 const gap = 16.0;
                 const panelPadding = 16.0;
-                final contentWidth = constraints.maxWidth - panelPadding * 2;
-                final cardWidth =
-                    (contentWidth - gap * (columns - 1)) / columns;
                 return SingleChildScrollView(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Container(
@@ -145,104 +122,120 @@ class _DashboardSummaryScreenState extends State<DashboardSummaryScreen> {
                         ),
                       ],
                     ),
-                    child: Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SizedBox(
-                          width: cardWidth,
-                          height: 300,
-                          child: _OverviewCard(
-                            title: 'Vehicles',
-                            icon: Icons.directions_car_filled_rounded,
-                            artwork: Icons.airport_shuttle_rounded,
-                            color: const Color(0xFF4F9AF3),
-                            lightColor: const Color(0xFFF2F7FF),
-                            total: data.vehicles.total,
-                            badge: '${data.vehicles.active} Active',
-                            metrics: [
-                              _Metric('Active', data.vehicles.active),
-                              _Metric(
-                                'In maintenance',
-                                data.vehicles.maintenance,
-                              ),
-                              _Metric('Inactive', data.vehicles.inactive),
-                              _Metric('Assigned', data.vehicles.assigned),
-                              _Metric('Unassigned', data.vehicles.unassigned),
-                            ],
-                          ),
-                        ),
-                        SizedBox(
-                          width: cardWidth,
-                          height: 300,
-                          child: _OverviewCard(
-                            title: 'Drivers',
-                            icon: Icons.people_alt_rounded,
-                            artwork: Icons.badge_rounded,
-                            color: const Color(0xFF48AE58),
-                            lightColor: const Color(0xFFF1FAF0),
-                            total: data.drivers.total,
-                            badge: '${data.drivers.available} Available',
-                            metrics: [
-                              _Metric('Assigned', data.drivers.assigned),
-                              _Metric('Available', data.drivers.available),
-                              _Metric('On leave', data.drivers.onLeave),
-                            ],
-                          ),
-                        ),
-                        SizedBox(
-                          width: cardWidth,
-                          height: 300,
-                          child: _OverviewCard(
-                            title: 'Documents',
-                            icon: Icons.description_rounded,
-                            artwork: Icons.fact_check_rounded,
-                            color: const Color(0xFFE3A234),
-                            lightColor: const Color(0xFFFFF8E9),
-                            total: data.documents.total,
-                            badge: '${data.documents.valid} Valid',
-                            metrics: [
-                              _Metric('Valid', data.documents.valid),
-                              _Metric(
-                                'Expiring soon',
-                                data.documents.expiringSoon,
-                              ),
-                              _Metric('Expired', data.documents.expired),
-                              _Metric(
-                                'No expiry tracking',
-                                data.documents.notApplicable,
-                              ),
-                            ],
-                          ),
-                        ),
-                        SizedBox(
-                          width: cardWidth,
-                          height: 300,
-                          child: _OverviewCard(
-                            title: 'Maintenance',
-                            icon: Icons.handyman_rounded,
-                            artwork: Icons.event_available_rounded,
-                            color: const Color(0xFFF28A3C),
-                            lightColor: const Color(0xFFFFF5ED),
-                            metrics: [
-                              _Metric(
-                                'In progress',
-                                data.maintenance.inProgress,
-                              ),
-                              _Metric(
-                                'Completed this month',
-                                data.maintenance.completedThisMonth,
-                              ),
-                              _Metric('Scheduled', data.maintenance.scheduled),
-                              _Metric(
-                                'Monthly cost',
-                                _formatCost(
-                                  data.maintenance.currency,
-                                  data.maintenance.monthlyCost,
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Fleet dashboard',
+                                style: TextStyle(
+                                  color: ink,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                            IconButton(
+                              tooltip: 'Refresh dashboard summary',
+                              onPressed: _loading ? null : _load,
+                              icon: const Icon(Icons.refresh_rounded),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        GridView.count(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: gap,
+                          mainAxisSpacing: gap,
+                          mainAxisExtent: 300,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          children: [
+                            _OverviewCard(
+                              title: 'Vehicles',
+                              icon: Icons.directions_car_filled_rounded,
+                              artwork: Icons.airport_shuttle_rounded,
+                              color: const Color(0xFF4F9AF3),
+                              lightColor: const Color(0xFFF2F7FF),
+                              total: data.vehicles.total,
+                              badge: '${data.vehicles.active} Active',
+                              metrics: [
+                                _Metric('Active', data.vehicles.active),
+                                _Metric(
+                                  'In maintenance',
+                                  data.vehicles.maintenance,
+                                ),
+                                _Metric('Inactive', data.vehicles.inactive),
+                                _Metric('Assigned', data.vehicles.assigned),
+                                _Metric('Unassigned', data.vehicles.unassigned),
+                              ],
+                            ),
+                            _OverviewCard(
+                              title: 'Drivers',
+                              icon: Icons.people_alt_rounded,
+                              artwork: Icons.badge_rounded,
+                              color: const Color(0xFF48AE58),
+                              lightColor: const Color(0xFFF1FAF0),
+                              total: data.drivers.total,
+                              badge: '${data.drivers.available} Available',
+                              metrics: [
+                                _Metric('Assigned', data.drivers.assigned),
+                                _Metric('Available', data.drivers.available),
+                                _Metric('On leave', data.drivers.onLeave),
+                              ],
+                            ),
+                            _OverviewCard(
+                              title: 'Documents',
+                              icon: Icons.description_rounded,
+                              artwork: Icons.fact_check_rounded,
+                              color: const Color(0xFFE3A234),
+                              lightColor: const Color(0xFFFFF8E9),
+                              total: data.documents.total,
+                              badge: '${data.documents.valid} Valid',
+                              metrics: [
+                                _Metric('Valid', data.documents.valid),
+                                _Metric(
+                                  'Expiring soon',
+                                  data.documents.expiringSoon,
+                                ),
+                                _Metric('Expired', data.documents.expired),
+                                _Metric(
+                                  'No expiry tracking',
+                                  data.documents.notApplicable,
+                                ),
+                              ],
+                            ),
+                            _OverviewCard(
+                              title: 'Maintenance',
+                              icon: Icons.handyman_rounded,
+                              artwork: Icons.event_available_rounded,
+                              color: const Color(0xFFF28A3C),
+                              lightColor: const Color(0xFFFFF5ED),
+                              metrics: [
+                                _Metric(
+                                  'In progress',
+                                  data.maintenance.inProgress,
+                                ),
+                                _Metric(
+                                  'Completed this month',
+                                  data.maintenance.completedThisMonth,
+                                ),
+                                _Metric(
+                                  'Scheduled',
+                                  data.maintenance.scheduled,
+                                ),
+                                _Metric(
+                                  'Monthly cost',
+                                  _formatCost(
+                                    data.maintenance.currency,
+                                    data.maintenance.monthlyCost,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ],
                     ),

@@ -63,6 +63,9 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
   bool _maintenanceModule = false;
   bool _driversModule = false;
   bool _dashboardModule = false;
+  DriverRegistryFilters _driverFilters = const DriverRegistryFilters();
+  MaintenanceRegistryFilters _maintenanceFilters =
+      const MaintenanceRegistryFilters();
   bool _loading = true;
   bool _alertsLoading = true;
   bool _archiving = false;
@@ -560,9 +563,24 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                                             loading:
                                                 _loading && _summary == null,
                                           ),
-                                          if (!_maintenanceModule &&
-                                              !_driversModule &&
-                                              !_dashboardModule) ...[
+                                          if (_driversModule) ...[
+                                            const SizedBox(height: 14),
+                                            DriverRegistryFilterPanel(
+                                              filters: _driverFilters,
+                                              onChanged: (filters) => setState(
+                                                () => _driverFilters = filters,
+                                              ),
+                                            ),
+                                          ] else if (_maintenanceModule) ...[
+                                            const SizedBox(height: 14),
+                                            MaintenanceRegistryFilterPanel(
+                                              filters: _maintenanceFilters,
+                                              onChanged: (filters) => setState(
+                                                () => _maintenanceFilters =
+                                                    filters,
+                                              ),
+                                            ),
+                                          ] else if (!_dashboardModule) ...[
                                             const SizedBox(height: 14),
                                             SizedBox(
                                               height: comingSoonHeight,
@@ -586,11 +604,13 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                                     ? MaintenanceModuleScreen(
                                         api: widget.api,
                                         onChanged: _refreshMaintenanceState,
+                                        filters: _maintenanceFilters,
                                       )
                                     : _driversModule
                                     ? DriversRegistryScreen(
                                         api: widget.api,
                                         onChanged: _refreshMaintenanceState,
+                                        filters: _driverFilters,
                                       )
                                     : _mainContent(items, layoutWidth),
                               ),
@@ -2176,7 +2196,7 @@ class _VehicleDetailsDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -2234,6 +2254,10 @@ class _VehicleDetailsDrawer extends StatelessWidget {
                         Tab(
                           icon: Icon(Icons.handyman_outlined),
                           text: 'Maintenance',
+                        ),
+                        Tab(
+                          icon: Icon(Icons.person_outline_rounded),
+                          text: 'Driver',
                         ),
                       ],
                     ),
@@ -2348,6 +2372,7 @@ class _VehicleDetailsDrawer extends StatelessWidget {
                           vehicle: vehicle,
                           onChanged: onMaintenanceChanged,
                         ),
+                        _VehicleDriverPanel(api: api, vehicle: vehicle),
                       ],
                     ),
                   ),
@@ -2394,6 +2419,227 @@ class _VehicleDetailsDrawer extends StatelessWidget {
     );
   }
 }
+
+class _VehicleDriverPanel extends StatefulWidget {
+  final ApiClient api;
+  final Vehicle vehicle;
+
+  const _VehicleDriverPanel({required this.api, required this.vehicle});
+
+  @override
+  State<_VehicleDriverPanel> createState() => _VehicleDriverPanelState();
+}
+
+class _VehicleDriverPanelState extends State<_VehicleDriverPanel> {
+  DriverAssignment? _assignment;
+  Driver? _driver;
+  Object? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final assignment = await widget.api.currentVehicleAssignment(
+        widget.vehicle.id,
+      );
+      final driver = assignment == null
+          ? null
+          : await widget.api.getDriver(assignment.driverId);
+      if (!mounted) return;
+      setState(() {
+        _assignment = assignment;
+        _driver = driver;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error;
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+    }
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline_rounded, color: accent, size: 34),
+              const SizedBox(height: 10),
+              Text(
+                'Unable to load assigned driver: $_error',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _muted),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Try again'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final assignment = _assignment;
+    final driver = _driver;
+    if (assignment == null) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.person_search_rounded, size: 44, color: _muted),
+              SizedBox(height: 12),
+              Text(
+                'No driver is currently assigned to this vehicle.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: _muted, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(17, 15, 17, 20),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF0F6F1),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _border),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: forest.withValues(alpha: .13),
+                foregroundColor: forest,
+                child: Text(
+                  _initials(assignment.driverName),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      assignment.driverName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _pine,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      driver?.driverStatus == null
+                          ? 'Currently assigned'
+                          : _nice(driver!.driverStatus),
+                      style: const TextStyle(
+                        color: forest,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: _load,
+                tooltip: 'Refresh assigned driver',
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _DetailSection(
+          title: 'Driver information',
+          children: [
+            _DetailTile(
+              'Licence number',
+              driver?.licenseNumber ?? assignment.licenseNumber,
+              emphasis: true,
+            ),
+            _DetailTile('Licence type', driver?.licenseType ?? '—'),
+            _DetailTile(
+              'Licence expiry',
+              driver == null ? '—' : _shortDate(driver.licenseExpiryDate),
+            ),
+            _DetailTile('Phone', driver?.phoneNumber ?? '—'),
+            _DetailTile('Email', driver?.email ?? '—'),
+            _DetailTile('Assigned depot', driver?.assignedDepot ?? '—'),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _DetailSection(
+          title: 'Current assignment',
+          children: [
+            _DetailTile('Vehicle', assignment.vehicleName),
+            _DetailTile(
+              'Number plate',
+              assignment.vehicleNumberPlate,
+              emphasis: true,
+            ),
+            _DetailTile('Assigned since', _shortDate(assignment.assignedAt)),
+            _DetailTile(
+              'Assignment notes',
+              assignment.notes.isEmpty ? '—' : assignment.notes,
+            ),
+          ],
+        ),
+        if (driver != null && driver.notes.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _DetailSection(
+            title: 'Driver notes',
+            children: [_DetailTile('Notes', driver.notes)],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+String _initials(String name) => name
+    .trim()
+    .split(RegExp(r'\s+'))
+    .where((part) => part.isNotEmpty)
+    .take(2)
+    .map((part) => part[0].toUpperCase())
+    .join();
+
+String _shortDate(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}/'
+    '${date.month.toString().padLeft(2, '0')}/${date.year}';
 
 class _ProfileSignOutBar extends StatefulWidget {
   final AuthSession user;

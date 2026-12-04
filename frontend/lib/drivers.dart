@@ -3,21 +3,322 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
-import 'main.dart' show accent, forest, ink;
+import 'main.dart' show accent, forest, ink, ivory;
 import 'registry_dialog_components.dart';
 
 const _driverMuted = Color(0xFF647368);
 const _driverBorder = Color(0xFFE4E9E2);
 const _driverPanel = Color(0xFFF1F2EE);
 
+class DriverRegistryFilters {
+  final String status;
+  final String assignment;
+  final String licence;
+  final String sortBy;
+  final String direction;
+
+  const DriverRegistryFilters({
+    this.status = '',
+    this.assignment = '',
+    this.licence = '',
+    this.sortBy = 'fullName',
+    this.direction = 'asc',
+  });
+
+  DriverRegistryFilters copyWith({
+    String? status,
+    String? assignment,
+    String? licence,
+    String? sortBy,
+    String? direction,
+  }) => DriverRegistryFilters(
+    status: status ?? this.status,
+    assignment: assignment ?? this.assignment,
+    licence: licence ?? this.licence,
+    sortBy: sortBy ?? this.sortBy,
+    direction: direction ?? this.direction,
+  );
+}
+
+class DriverRegistryFilterPanel extends StatelessWidget {
+  final DriverRegistryFilters filters;
+  final ValueChanged<DriverRegistryFilters> onChanged;
+
+  const DriverRegistryFilterPanel({
+    super.key,
+    required this.filters,
+    required this.onChanged,
+  });
+
+  Widget _dropdown({
+    required String value,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+  }) => DropdownButtonFormField<String>(
+    initialValue: value,
+    isExpanded: true,
+    decoration: InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: _driverBorder),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: forest, width: 1.3),
+      ),
+    ),
+    style: const TextStyle(color: ink, fontSize: 12),
+    items: items,
+    onChanged: onChanged,
+  );
+
+  Widget _statusOption({
+    required String label,
+    required String value,
+    required Color dotColor,
+  }) {
+    final selected = filters.status == value;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 4, bottom: 4),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => onChanged(filters.copyWith(status: value)),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xFFE4F0E9) : Colors.white,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: selected ? const Color(0xFFB7D3C2) : _driverBorder,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: selected ? ink : _driverMuted,
+                        fontSize: 10.5,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: _driverPanel,
+      borderRadius: BorderRadius.circular(17),
+      border: Border.all(color: _driverBorder),
+    ),
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE4F0E9),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: const Icon(Icons.tune_rounded, color: forest, size: 19),
+            ),
+            const SizedBox(width: 9),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Driver filters',
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'Refine and sort the registry',
+                    style: TextStyle(color: _driverMuted, fontSize: 10.5),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Reset driver filters',
+              onPressed: () => onChanged(const DriverRegistryFilters()),
+              style: IconButton.styleFrom(
+                foregroundColor: ink,
+                backgroundColor: Colors.white,
+                hoverColor: forest.withValues(alpha: .10),
+                fixedSize: const Size.square(36),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: const BorderSide(color: _driverBorder),
+                ),
+              ),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+            ),
+          ],
+        ),
+        const SizedBox(height: 13),
+        const Divider(height: 1, color: _driverBorder),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _statusOption(
+              label: 'All drivers',
+              value: '',
+              dotColor: const Color(0xFF8DA8BC),
+            ),
+            _statusOption(
+              label: 'Active',
+              value: 'ACTIVE',
+              dotColor: const Color(0xFF3B9A6C),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            _statusOption(
+              label: 'On leave',
+              value: 'ON_LEAVE',
+              dotColor: const Color(0xFFB77B16),
+            ),
+            _statusOption(
+              label: 'Inactive',
+              value: 'INACTIVE',
+              dotColor: accent,
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _dropdown(
+          value: filters.assignment,
+          items: const [
+            DropdownMenuItem(value: '', child: Text('All assignments')),
+            DropdownMenuItem(value: 'ASSIGNED', child: Text('Assigned')),
+            DropdownMenuItem(value: 'UNASSIGNED', child: Text('Unassigned')),
+          ],
+          onChanged: (value) =>
+              onChanged(filters.copyWith(assignment: value ?? '')),
+        ),
+        const SizedBox(height: 8),
+        _dropdown(
+          value: filters.licence,
+          items: const [
+            DropdownMenuItem(value: '', child: Text('All licence statuses')),
+            DropdownMenuItem(value: 'VALID', child: Text('Valid')),
+            DropdownMenuItem(value: 'EXPIRING', child: Text('Expiring soon')),
+            DropdownMenuItem(value: 'EXPIRED', child: Text('Expired')),
+          ],
+          onChanged: (value) =>
+              onChanged(filters.copyWith(licence: value ?? '')),
+        ),
+        const SizedBox(height: 12),
+        const Divider(height: 1, color: _driverBorder),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _dropdown(
+                value: filters.sortBy,
+                items: const [
+                  DropdownMenuItem(value: 'fullName', child: Text('Name')),
+                  DropdownMenuItem(
+                    value: 'joiningDate',
+                    child: Text('Joining date'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'licenseExpiryDate',
+                    child: Text('Licence expiry'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'assignedDepot',
+                    child: Text('Depot'),
+                  ),
+                ],
+                onChanged: (value) =>
+                    onChanged(filters.copyWith(sortBy: value ?? 'fullName')),
+              ),
+            ),
+            const SizedBox(width: 7),
+            IconButton(
+              tooltip: filters.direction == 'asc'
+                  ? 'Sort descending'
+                  : 'Sort ascending',
+              onPressed: () => onChanged(
+                filters.copyWith(
+                  direction: filters.direction == 'asc' ? 'desc' : 'asc',
+                ),
+              ),
+              style: IconButton.styleFrom(
+                foregroundColor: forest,
+                backgroundColor: Colors.white,
+                hoverColor: forest.withValues(alpha: .10),
+                fixedSize: const Size.square(42),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: const BorderSide(color: _driverBorder),
+                ),
+              ),
+              icon: Icon(
+                filters.direction == 'asc'
+                    ? Icons.arrow_upward_rounded
+                    : Icons.arrow_downward_rounded,
+                size: 18,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
 class DriversRegistryScreen extends StatefulWidget {
   final ApiClient api;
   final Future<void> Function() onChanged;
+  final DriverRegistryFilters filters;
 
   const DriversRegistryScreen({
     super.key,
     required this.api,
     required this.onChanged,
+    this.filters = const DriverRegistryFilters(),
   });
 
   @override
@@ -28,6 +329,8 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
   final _search = TextEditingController();
   List<Driver> _drivers = const [];
   List<Vehicle> _vehicles = const [];
+  String? _selectedDriverId;
+  String? _hoveredDriverId;
   bool _loading = true;
   String _query = '';
 
@@ -64,6 +367,10 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
           ...firstVehiclePage.items,
           for (final page in laterVehiclePages) ...page.items,
         ];
+        if (_selectedDriverId != null &&
+            !_drivers.any((driver) => driver.id == _selectedDriverId)) {
+          _selectedDriverId = null;
+        }
         _loading = false;
       });
     } catch (error) {
@@ -289,126 +596,191 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final drivers = _drivers
-        .where(
-          (driver) =>
-              driver.fullName.toLowerCase().contains(_query) ||
-              driver.licenseNumber.toLowerCase().contains(_query) ||
-              driver.phoneNumber.toLowerCase().contains(_query) ||
-              driver.assignedDepot.toLowerCase().contains(_query),
-        )
-        .toList();
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _driverBorder),
-        boxShadow: [
-          BoxShadow(
-            color: ink.withValues(alpha: .045),
-            blurRadius: 24,
-            offset: const Offset(0, 9),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final drivers =
+        _drivers
+            .where(
+              (driver) =>
+                  (driver.fullName.toLowerCase().contains(_query) ||
+                      driver.licenseNumber.toLowerCase().contains(_query) ||
+                      driver.phoneNumber.toLowerCase().contains(_query) ||
+                      driver.assignedDepot.toLowerCase().contains(_query)) &&
+                  (widget.filters.status.isEmpty ||
+                      driver.driverStatus == widget.filters.status) &&
+                  (widget.filters.assignment.isEmpty ||
+                      (widget.filters.assignment == 'ASSIGNED') ==
+                          (driver.currentAssignmentId != null)) &&
+                  _matchesLicenceFilter(driver, widget.filters.licence),
+            )
+            .toList()
+          ..sort(_compareDrivers);
+    final selectedDriver = drivers
+        .where((driver) => driver.id == _selectedDriverId)
+        .firstOrNull;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 6,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: _driverBorder),
+              boxShadow: [
+                BoxShadow(
+                  color: ink.withValues(alpha: .045),
+                  blurRadius: 24,
+                  offset: const Offset(0, 9),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    const Text(
-                      'Drivers',
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Drivers',
+                            style: TextStyle(
+                              color: ink,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${_drivers.length} registered driver${_drivers.length == 1 ? '' : 's'}',
+                            style: const TextStyle(
+                              color: _driverMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${_drivers.length} registered driver${_drivers.length == 1 ? '' : 's'}',
-                      style: const TextStyle(color: _driverMuted, fontSize: 12),
+                    OutlinedButton.icon(
+                      onPressed: _loading ? null : _assignDriver,
+                      icon: const Icon(Icons.link_rounded, size: 17),
+                      label: const Text('Assign driver'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: _loading ? null : _addDriver,
+                      icon: const Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 17,
+                      ),
+                      label: const Text('Add driver'),
+                    ),
+                    IconButton(
+                      tooltip: 'Refresh drivers',
+                      onPressed: _loading ? null : _load,
+                      icon: const Icon(Icons.refresh_rounded),
                     ),
                   ],
                 ),
-              ),
-              OutlinedButton.icon(
-                onPressed: _loading ? null : _assignDriver,
-                icon: const Icon(Icons.link_rounded, size: 17),
-                label: const Text('Assign driver'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: _loading ? null : _addDriver,
-                icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
-                label: const Text('Add driver'),
-              ),
-              IconButton(
-                tooltip: 'Refresh drivers',
-                onPressed: _loading ? null : _load,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _search,
-            onChanged: (value) =>
-                setState(() => _query = value.trim().toLowerCase()),
-            decoration: const InputDecoration(
-              hintText: 'Search name, licence, phone, or depot',
-              prefixIcon: Icon(Icons.search_rounded),
-              isDense: true,
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _search,
+                  onChanged: (value) =>
+                      setState(() => _query = value.trim().toLowerCase()),
+                  decoration: const InputDecoration(
+                    hintText: 'Search name, licence, phone, or depot',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Expanded(
+                  child: _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : drivers.isEmpty
+                      ? Center(
+                          child: Text(
+                            _drivers.isEmpty
+                                ? 'No drivers registered yet.'
+                                : 'No drivers match your search.',
+                            style: const TextStyle(color: _driverMuted),
+                          ),
+                        )
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final columns = constraints.maxWidth >= 500 ? 2 : 1;
+                            final cardWidth =
+                                (constraints.maxWidth - 12 * (columns - 1)) /
+                                columns;
+                            return SingleChildScrollView(
+                              child: Wrap(
+                                spacing: 12,
+                                runSpacing: 12,
+                                children: [
+                                  for (
+                                    var index = 0;
+                                    index < drivers.length;
+                                    index++
+                                  )
+                                    SizedBox(
+                                      width: cardWidth,
+                                      child: _driverCard(
+                                        drivers[index],
+                                        _drivers.indexOf(drivers[index]) + 1,
+                                        selected:
+                                            drivers[index].id ==
+                                            _selectedDriverId,
+                                        onTap: () => setState(
+                                          () => _selectedDriverId =
+                                              drivers[index].id,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 14),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : drivers.isEmpty
-                ? Center(
-                    child: Text(
-                      _drivers.isEmpty
-                          ? 'No drivers registered yet.'
-                          : 'No drivers match your search.',
-                      style: const TextStyle(color: _driverMuted),
-                    ),
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns = constraints.maxWidth >= 900 ? 2 : 1;
-                      final cardWidth =
-                          (constraints.maxWidth - 12 * (columns - 1)) / columns;
-                      return SingleChildScrollView(
-                        child: Wrap(
-                          spacing: 12,
-                          runSpacing: 12,
-                          children: [
-                            for (var index = 0; index < drivers.length; index++)
-                              SizedBox(
-                                width: cardWidth,
-                                child: _driverCard(
-                                  drivers[index],
-                                  _drivers.indexOf(drivers[index]) + 1,
-                                ),
-                              ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          flex: 4,
+          child: _DriverDetailsDrawer(
+            driver: selectedDriver,
+            number: selectedDriver == null
+                ? null
+                : _drivers.indexOf(selectedDriver) + 1,
+            onClose: () => setState(() => _selectedDriverId = null),
+            onEdit: selectedDriver == null
+                ? null
+                : () => _editDriver(selectedDriver),
+            onDelete: selectedDriver == null
+                ? null
+                : () => _deleteDriver(selectedDriver),
+            onHistory: selectedDriver == null
+                ? null
+                : () => _showHistory(selectedDriver),
+            onEndAssignment: selectedDriver?.currentAssignmentId == null
+                ? null
+                : () => _endAssignment(selectedDriver!),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _driverCard(Driver driver, int number) {
+  Widget _driverCard(
+    Driver driver,
+    int number, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
     final assigned = driver.currentAssignmentId != null;
     final statusLabel = assigned
         ? 'Assigned'
@@ -424,6 +796,7 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
         : driver.driverStatus == 'INACTIVE' || !driver.available
         ? accent
         : forest;
+    final emphasize = selected || _hoveredDriverId == driver.id;
     final initials = driver.fullName
         .trim()
         .split(RegExp(r'\s+'))
@@ -432,157 +805,527 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
         .map((part) => part[0].toUpperCase())
         .join();
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: _driverPanel,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: _driverBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: const Color(0xFFE4F0E9),
-                foregroundColor: forest,
-                child: Text(
-                  initials,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      driver.fullName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hoveredDriverId = driver.id),
+      onExit: (_) {
+        if (_hoveredDriverId == driver.id) {
+          setState(() => _hoveredDriverId = null);
+        }
+      },
+      child: AnimatedContainer(
+        key: ValueKey('driver-card-${driver.id}'),
+        duration: const Duration(milliseconds: 210),
+        curve: Curves.easeOutCubic,
+        transform: Matrix4.translationValues(0, emphasize ? -2 : 0, 0),
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFFE8F3EB)
+              : emphasize
+              ? const Color(0xFFFBFDFC)
+              : _driverPanel,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(
+            color: selected
+                ? forest
+                : emphasize
+                ? const Color(0xFFBADAC5)
+                : _driverBorder,
+            width: selected ? 1.7 : 1,
+          ),
+          boxShadow: emphasize
+              ? [
+                  BoxShadow(
+                    color: forest.withValues(alpha: selected ? .16 : .11),
+                    blurRadius: 16,
+                    offset: const Offset(0, 7),
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(17),
+            onTap: onTap,
+            hoverColor: forest.withValues(alpha: .045),
+            splashColor: forest.withValues(alpha: .13),
+            highlightColor: forest.withValues(alpha: .08),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundColor: const Color(0xFFE4F0E9),
+                        foregroundColor: forest,
+                        child: Text(
+                          initials,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
                       ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              driver.fullName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: ink,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'DRV-${number.toString().padLeft(3, '0')} · ${driver.licenseNumber}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: _driverMuted,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: 'Driver actions',
+                        onSelected: (action) {
+                          switch (action) {
+                            case 'edit':
+                              _editDriver(driver);
+                            case 'active':
+                            case 'on_leave':
+                            case 'inactive':
+                              _changeStatus(driver, switch (action) {
+                                'on_leave' => 'ON_LEAVE',
+                                'inactive' => 'INACTIVE',
+                                _ => 'ACTIVE',
+                              });
+                            case 'history':
+                              _showHistory(driver);
+                            case 'delete':
+                              _deleteDriver(driver);
+                          }
+                        },
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(
+                            value: 'edit',
+                            child: Text('Edit details'),
+                          ),
+                          PopupMenuItem(
+                            value: 'active',
+                            child: Text('Set active'),
+                          ),
+                          PopupMenuItem(
+                            value: 'on_leave',
+                            child: Text('Set on leave'),
+                          ),
+                          PopupMenuItem(
+                            value: 'inactive',
+                            child: Text('Set inactive'),
+                          ),
+                          PopupMenuItem(
+                            value: 'history',
+                            child: Text('Assignment history'),
+                          ),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: Text('Delete driver'),
+                          ),
+                        ],
+                        icon: const Icon(Icons.more_vert_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Icon(
+                        assigned
+                            ? Icons.directions_car_outlined
+                            : Icons.person_outline_rounded,
+                        size: 15,
+                        color: statusColor,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          assigned
+                              ? '${driver.currentVehicleName} · ${driver.currentVehicleNumberPlate}'
+                              : 'No vehicle assigned',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: statusColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: .10),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          statusLabel,
+                          style: TextStyle(
+                            color: statusColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    '${driver.phoneNumber} · ${driver.assignedDepot}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _driverMuted, fontSize: 10.5),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Licence expires ${_date(driver.licenseExpiryDate)}',
+                    style: TextStyle(
+                      color: driver.licenseExpiryDate.isBefore(DateTime.now())
+                          ? accent
+                          : _driverMuted,
+                      fontSize: 10.5,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'DRV-${number.toString().padLeft(3, '0')} · ${driver.licenseNumber}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _driverMuted,
-                        fontSize: 10.5,
+                  ),
+                  if (assigned) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _endAssignment(driver),
+                        icon: const Icon(Icons.link_off_rounded, size: 16),
+                        label: const Text('End assignment'),
                       ),
                     ),
                   ],
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Driver actions',
-                onSelected: (action) {
-                  switch (action) {
-                    case 'edit':
-                      _editDriver(driver);
-                    case 'active':
-                    case 'on_leave':
-                    case 'inactive':
-                      _changeStatus(driver, switch (action) {
-                        'on_leave' => 'ON_LEAVE',
-                        'inactive' => 'INACTIVE',
-                        _ => 'ACTIVE',
-                      });
-                    case 'history':
-                      _showHistory(driver);
-                    case 'delete':
-                      _deleteDriver(driver);
-                  }
-                },
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Edit details')),
-                  PopupMenuItem(value: 'active', child: Text('Set active')),
-                  PopupMenuItem(value: 'on_leave', child: Text('Set on leave')),
-                  PopupMenuItem(value: 'inactive', child: Text('Set inactive')),
-                  PopupMenuItem(
-                    value: 'history',
-                    child: Text('Assignment history'),
-                  ),
-                  PopupMenuItem(value: 'delete', child: Text('Delete driver')),
                 ],
-                icon: const Icon(Icons.more_vert_rounded, size: 20),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Icon(
-                assigned
-                    ? Icons.directions_car_outlined
-                    : Icons.person_outline_rounded,
-                size: 15,
-                color: statusColor,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  assigned
-                      ? '${driver.currentVehicleName} · ${driver.currentVehicleNumberPlate}'
-                      : 'No vehicle assigned',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: .10),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 7),
-          Text(
-            '${driver.phoneNumber} · ${driver.assignedDepot}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: _driverMuted, fontSize: 10.5),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Licence expires ${_date(driver.licenseExpiryDate)}',
-            style: TextStyle(
-              color: driver.licenseExpiryDate.isBefore(DateTime.now())
-                  ? accent
-                  : _driverMuted,
-              fontSize: 10.5,
             ),
           ),
-          if (assigned) ...[
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: () => _endAssignment(driver),
-                icon: const Icon(Icons.link_off_rounded, size: 16),
-                label: const Text('End assignment'),
+        ),
+      ),
+    );
+  }
+
+  bool _matchesLicenceFilter(Driver driver, String filter) {
+    if (filter.isEmpty) return true;
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+    final expiry = driver.licenseExpiryDate;
+    final expirationWindow = todayDate.add(const Duration(days: 30));
+    return switch (filter) {
+      'EXPIRED' => expiry.isBefore(todayDate),
+      'EXPIRING' =>
+        !expiry.isBefore(todayDate) && !expiry.isAfter(expirationWindow),
+      'VALID' => expiry.isAfter(expirationWindow),
+      _ => true,
+    };
+  }
+
+  int _compareDrivers(Driver first, Driver second) {
+    final comparison = switch (widget.filters.sortBy) {
+      'joiningDate' => first.joiningDate.compareTo(second.joiningDate),
+      'licenseExpiryDate' => first.licenseExpiryDate.compareTo(
+        second.licenseExpiryDate,
+      ),
+      'assignedDepot' => first.assignedDepot.toLowerCase().compareTo(
+        second.assignedDepot.toLowerCase(),
+      ),
+      _ => first.fullName.toLowerCase().compareTo(
+        second.fullName.toLowerCase(),
+      ),
+    };
+    final orderedComparison = comparison == 0
+        ? first.id.compareTo(second.id)
+        : comparison;
+    return widget.filters.direction == 'desc'
+        ? -orderedComparison
+        : orderedComparison;
+  }
+}
+
+class _DriverDetailsDrawer extends StatelessWidget {
+  final Driver? driver;
+  final int? number;
+  final VoidCallback onClose;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+  final VoidCallback? onHistory;
+  final VoidCallback? onEndAssignment;
+
+  const _DriverDetailsDrawer({
+    required this.driver,
+    required this.number,
+    required this.onClose,
+    required this.onEdit,
+    required this.onDelete,
+    required this.onHistory,
+    required this.onEndAssignment,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = driver;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _driverBorder),
+        boxShadow: [
+          BoxShadow(
+            color: ink.withValues(alpha: .035),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: const Color(0xFFF0F6F1),
+            padding: const EdgeInsets.fromLTRB(17, 15, 9, 15),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Driver details',
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                if (selected != null)
+                  IconButton(
+                    onPressed: onClose,
+                    tooltip: 'Close driver details',
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+              ],
+            ),
+          ),
+          if (selected == null)
+            const Expanded(
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.badge_outlined, color: _driverMuted, size: 42),
+                      SizedBox(height: 12),
+                      Text(
+                        'Select a driver to see their profile, licence, and assignment details.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: _driverMuted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else ...[
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(15),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFF0F6F1), ivory],
+                      ),
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(color: _driverBorder),
+                    ),
+                    child: Column(
+                      children: [
+                        CircleAvatar(
+                          radius: 31,
+                          backgroundColor: const Color(0xFFDCEBE0),
+                          foregroundColor: forest,
+                          child: Text(
+                            selected.fullName
+                                .trim()
+                                .split(RegExp(r'\s+'))
+                                .where((part) => part.isNotEmpty)
+                                .take(2)
+                                .map((part) => part[0].toUpperCase())
+                                .join(),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          selected.fullName,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: ink,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'DRV-${number!.toString().padLeft(3, '0')} · ${selected.licenseNumber}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: _driverMuted,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _DriverStatusPill(driver: selected),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 13),
+                  _DriverDetailsSection(
+                    title: 'Contact information',
+                    icon: Icons.contact_phone_outlined,
+                    children: [
+                      _DriverDetailLine(
+                        icon: Icons.phone_outlined,
+                        label: 'Phone',
+                        value: selected.phoneNumber,
+                      ),
+                      _DriverDetailLine(
+                        icon: Icons.email_outlined,
+                        label: 'Email',
+                        value: selected.email ?? 'Not provided',
+                      ),
+                      _DriverDetailLine(
+                        icon: Icons.location_on_outlined,
+                        label: 'Assigned depot',
+                        value: selected.assignedDepot,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 11),
+                  _DriverDetailsSection(
+                    title: 'Licence & service',
+                    icon: Icons.verified_user_outlined,
+                    children: [
+                      _DriverDetailLine(
+                        icon: Icons.badge_outlined,
+                        label: 'Licence type',
+                        value: selected.licenseType,
+                      ),
+                      _DriverDetailLine(
+                        icon: Icons.numbers_rounded,
+                        label: 'Licence number',
+                        value: selected.licenseNumber,
+                      ),
+                      _DriverDetailLine(
+                        icon: Icons.event_busy_outlined,
+                        label: 'Licence expires',
+                        value: _date(selected.licenseExpiryDate),
+                        valueColor:
+                            selected.licenseExpiryDate.isBefore(DateTime.now())
+                            ? accent
+                            : null,
+                      ),
+                      _DriverDetailLine(
+                        icon: Icons.event_available_outlined,
+                        label: 'Joining date',
+                        value: _date(selected.joiningDate),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 11),
+                  _DriverDetailsSection(
+                    title: 'Vehicle assignment',
+                    icon: Icons.directions_car_outlined,
+                    children: [
+                      _DriverDetailLine(
+                        icon: Icons.directions_car_filled_outlined,
+                        label: 'Assigned vehicle',
+                        value: selected.currentVehicleName == null
+                            ? 'No vehicle assigned'
+                            : '${selected.currentVehicleName} · ${selected.currentVehicleNumberPlate}',
+                      ),
+                      if (selected.notes.isNotEmpty)
+                        _DriverDetailLine(
+                          icon: Icons.notes_rounded,
+                          label: 'Notes',
+                          value: selected.notes,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 11, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: onHistory,
+                    icon: const Icon(Icons.history_rounded, size: 18),
+                    label: const Text('Assignment history'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                    label: const Text('Delete driver'),
+                    style: OutlinedButton.styleFrom(foregroundColor: accent),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (onEndAssignment != null) ...[
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: onEndAssignment,
+                            icon: const Icon(Icons.link_off_rounded, size: 17),
+                            label: const Text('Unassign'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: onEdit,
+                          icon: const Icon(Icons.edit_outlined, size: 17),
+                          label: const Text('Edit'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -590,6 +1333,166 @@ class _DriversRegistryScreenState extends State<DriversRegistryScreen> {
       ),
     );
   }
+}
+
+class _DriverStatusPill extends StatelessWidget {
+  final Driver driver;
+
+  const _DriverStatusPill({required this.driver});
+
+  @override
+  Widget build(BuildContext context) {
+    final assigned = driver.currentAssignmentId != null;
+    final label = assigned
+        ? 'Assigned'
+        : switch (driver.driverStatus) {
+            'ON_LEAVE' => 'On leave',
+            'INACTIVE' => 'Inactive',
+            _ => driver.available ? 'Available' : 'Licence expired',
+          };
+    final color = assigned
+        ? forest
+        : driver.driverStatus == 'ON_LEAVE'
+        ? const Color(0xFFB77B16)
+        : driver.driverStatus == 'INACTIVE' || !driver.available
+        ? accent
+        : forest;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _DriverDetailsSection extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+
+  const _DriverDetailsSection({
+    required this.title,
+    required this.icon,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(13),
+    decoration: BoxDecoration(
+      color: ivory,
+      borderRadius: BorderRadius.circular(17),
+      border: Border.all(color: _driverBorder),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 17, color: forest),
+            const SizedBox(width: 7),
+            Text(
+              title,
+              style: const TextStyle(
+                color: forest,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 310 ? 2 : 1;
+            final tileWidth =
+                (constraints.maxWidth - 8 * (columns - 1)) / columns;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final child in children)
+                  SizedBox(width: tileWidth, child: child),
+              ],
+            );
+          },
+        ),
+      ],
+    ),
+  );
+}
+
+class _DriverDetailLine extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  const _DriverDetailLine({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 82),
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(13),
+      border: Border.all(color: const Color(0xFFE5EBE4)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: forest.withValues(alpha: .09),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(icon, size: 16, color: forest),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          label.toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: _driverMuted,
+            fontSize: 9,
+            letterSpacing: .5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: valueColor ?? ink,
+            fontSize: 12,
+            height: 1.25,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _DriverFormDialog extends StatefulWidget {

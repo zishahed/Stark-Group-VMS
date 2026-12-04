@@ -57,6 +57,13 @@ void main() {
             headers: {'content-type': 'application/json'},
           );
         }
+        if (request.url.path == '/api/v1/maintenance') {
+          return http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         if (request.url.path == '/api/v1/dashboard/summary') {
           return http.Response(
             jsonEncode({
@@ -116,6 +123,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Drivers'), findsOneWidget);
+    expect(find.text('Driver filters'), findsOneWidget);
     expect(find.text('No drivers registered yet.'), findsOneWidget);
     expect(find.text('Add driver'), findsOneWidget);
 
@@ -137,12 +145,25 @@ void main() {
 
     await tester.tap(find.text('Cancel').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Maintenance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Maintenance filters'), findsOneWidget);
     await tester.tap(find.byTooltip('Dashboard'));
     await tester.pumpAndSettle();
 
     expect(find.text('Fleet dashboard'), findsOneWidget);
     expect(find.text('No expiry tracking'), findsOneWidget);
     expect(find.text('BDT 86,500'), findsOneWidget);
+    final vehiclesPosition = tester.getTopLeft(find.text('Vehicles').last);
+    final driversPosition = tester.getTopLeft(find.text('Drivers').last);
+    final documentsPosition = tester.getTopLeft(find.text('Documents'));
+    final maintenancePosition = tester.getTopLeft(
+      find.text('Maintenance').last,
+    );
+    expect(vehiclesPosition.dx, lessThan(driversPosition.dx));
+    expect(vehiclesPosition.dy, closeTo(driversPosition.dy, 1));
+    expect(documentsPosition.dx, lessThan(maintenancePosition.dx));
+    expect(documentsPosition.dy, greaterThan(vehiclesPosition.dy));
     expect(tester.takeException(), isNull);
   });
 
