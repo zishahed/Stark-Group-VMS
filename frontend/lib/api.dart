@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -111,6 +112,91 @@ class VehiclePage {
   );
 }
 
+enum VehicleDocumentType {
+  registration,
+  taxToken,
+  insurance,
+  fitnessCertificate,
+  routePermit,
+  other;
+
+  String get apiValue => switch (this) {
+    VehicleDocumentType.registration => 'REGISTRATION',
+    VehicleDocumentType.taxToken => 'TAX_TOKEN',
+    VehicleDocumentType.insurance => 'INSURANCE',
+    VehicleDocumentType.fitnessCertificate => 'FITNESS_CERTIFICATE',
+    VehicleDocumentType.routePermit => 'ROUTE_PERMIT',
+    VehicleDocumentType.other => 'OTHER',
+  };
+
+  String get label => switch (this) {
+    VehicleDocumentType.registration => 'Registration certificate',
+    VehicleDocumentType.taxToken => 'Tax token',
+    VehicleDocumentType.insurance => 'Insurance certificate',
+    VehicleDocumentType.fitnessCertificate => 'Fitness certificate',
+    VehicleDocumentType.routePermit => 'Route permit',
+    VehicleDocumentType.other => 'Other',
+  };
+
+  static VehicleDocumentType fromApi(String value) => switch (value) {
+    'REGISTRATION' => VehicleDocumentType.registration,
+    'TAX_TOKEN' => VehicleDocumentType.taxToken,
+    'INSURANCE' => VehicleDocumentType.insurance,
+    'FITNESS_CERTIFICATE' => VehicleDocumentType.fitnessCertificate,
+    'ROUTE_PERMIT' => VehicleDocumentType.routePermit,
+    'OTHER' => VehicleDocumentType.other,
+    _ => throw FormatException('Unknown vehicle document type: $value'),
+  };
+}
+
+class VehicleDocument {
+  final String id;
+  final String vehicleId;
+  final VehicleDocumentType documentType;
+  final String? documentNumber;
+  final String documentName;
+  final String originalFilename;
+  final String contentType;
+  final int fileSizeBytes;
+  final DateTime issueDate;
+  final DateTime? expiryDate;
+  final bool current;
+  final DateTime uploadedAt;
+
+  const VehicleDocument({
+    required this.id,
+    required this.vehicleId,
+    required this.documentType,
+    required this.documentNumber,
+    required this.documentName,
+    required this.originalFilename,
+    required this.contentType,
+    required this.fileSizeBytes,
+    required this.issueDate,
+    required this.expiryDate,
+    required this.current,
+    required this.uploadedAt,
+  });
+
+  factory VehicleDocument.fromJson(Map<String, dynamic> json) =>
+      VehicleDocument(
+        id: json['id'] as String,
+        vehicleId: json['vehicleId'] as String,
+        documentType: VehicleDocumentType.fromApi(
+          json['documentType'] as String,
+        ),
+        documentNumber: json['documentNumber'] as String?,
+        documentName: json['documentName'] as String,
+        originalFilename: json['originalFilename'] as String,
+        contentType: json['contentType'] as String,
+        fileSizeBytes: json['fileSizeBytes'] as int,
+        issueDate: DateTime.parse(json['issueDate'] as String),
+        expiryDate: DateTime.tryParse((json['expiryDate'] as String?) ?? ''),
+        current: json['current'] as bool,
+        uploadedAt: DateTime.parse(json['uploadedAt'] as String),
+      );
+}
+
 class FleetSummary {
   final int total, active, available, assigned, maintenance, inactive;
   const FleetSummary({
@@ -168,6 +254,10 @@ class ApiClient {
       if (response.body.isEmpty) return null;
       return jsonDecode(response.body);
     }
+    _throwResponseError(response);
+  }
+
+  Never _throwResponseError(http.Response response) {
     String message = switch (response.statusCode) {
       401 => 'Your session has expired or your credentials are invalid.',
       403 => 'You do not have permission to do this.',
@@ -181,6 +271,26 @@ class ApiClient {
       }
     } catch (_) {}
     throw ApiException(message, response.statusCode);
+  }
+
+  Future<http.Response> _multipartRequest(http.MultipartRequest request) async {
+    if (token != null) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    try {
+      final streamed = await _http.send(request);
+      final response = await http.Response.fromStream(streamed);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response;
+      }
+      _throwResponseError(response);
+    } catch (error) {
+      if (error is ApiException) rethrow;
+      throw ApiException(
+        'Cannot reach the server. Check your connection and API URL.',
+        0,
+      );
+    }
   }
 
   Future<AuthSession> signIn(String email, String password) async {
@@ -228,8 +338,9 @@ class ApiClient {
     return FleetSummary.fromJson(data as Map<String, dynamic>);
   }
 
-  Future<void> createVehicle(Map<String, dynamic> body) async {
-    await _request('POST', '/api/v1/vehicles', body: body);
+  Future<Vehicle> createVehicle(Map<String, dynamic> body) async {
+    final data = await _request('POST', '/api/v1/vehicles', body: body);
+    return Vehicle.fromJson(data as Map<String, dynamic>);
   }
 
   Future<void> updateVehicle(String id, Map<String, dynamic> body) async {
@@ -239,6 +350,107 @@ class ApiClient {
   Future<void> deleteVehicle(String id) async {
     await _request('DELETE', '/api/v1/vehicles/$id');
   }
+
+  Future<List<VehicleDocument>> listVehicleDocuments(String vehicleId) async {
+    final data = await _request('GET', '/api/v1/vehicles/$vehicleId/documents');
+    return (data as List)
+        .map((item) => VehicleDocument.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<VehicleDocument> getVehicleDocument(String documentId) async {
+    final data = await _request('GET', '/api/v1/documents/$documentId');
+    return VehicleDocument.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<VehicleDocument> uploadVehicleDocument({
+    required String vehicleId,
+    required VehicleDocumentType documentType,
+    required Uint8List bytes,
+    required String filename,
+    required DateTime issueDate,
+    DateTime? expiryDate,
+    String? documentNumber,
+    String? documentName,
+  }) async {
+    final base = apiBaseUrl.replaceFirst(RegExp(r'/$'), '');
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$base/api/v1/vehicles/$vehicleId/documents'),
+    );
+    request.fields.addAll({
+      'documentType': documentType.apiValue,
+      'issueDate': _dateOnly(issueDate),
+      if (expiryDate != null) 'expiryDate': _dateOnly(expiryDate),
+      if (documentNumber != null && documentNumber.trim().isNotEmpty)
+        'documentNumber': documentNumber.trim(),
+      if (documentName != null && documentName.trim().isNotEmpty)
+        'documentName': documentName.trim(),
+    });
+    request.files.add(
+      http.MultipartFile.fromBytes('file', bytes, filename: filename),
+    );
+    final response = await _multipartRequest(request);
+    return VehicleDocument.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  Future<Uint8List> downloadVehicleDocument(String documentId) async {
+    final base = apiBaseUrl.replaceFirst(RegExp(r'/$'), '');
+    final request = http.Request(
+      'GET',
+      Uri.parse('$base/api/v1/documents/$documentId/download'),
+    );
+    if (token != null) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    try {
+      final streamed = await _http.send(request);
+      final response = await http.Response.fromStream(streamed);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response.bodyBytes;
+      }
+      _throwResponseError(response);
+    } catch (error) {
+      if (error is ApiException) rethrow;
+      throw ApiException(
+        'Cannot reach the server. Check your connection and API URL.',
+        0,
+      );
+    }
+  }
+
+  Future<VehicleDocument> updateVehicleDocument({
+    required String documentId,
+    required VehicleDocumentType documentType,
+    required String documentName,
+    required DateTime issueDate,
+    DateTime? expiryDate,
+    String? documentNumber,
+  }) async {
+    final data = await _request(
+      'PUT',
+      '/api/v1/documents/$documentId',
+      body: {
+        'documentType': documentType.apiValue,
+        'documentName': documentName,
+        'documentNumber': documentNumber,
+        'issueDate': _dateOnly(issueDate),
+        'expiryDate': expiryDate == null ? null : _dateOnly(expiryDate),
+      },
+    );
+    return VehicleDocument.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<void> deleteVehicleDocument(String documentId) async {
+    await _request('DELETE', '/api/v1/documents/$documentId');
+  }
+
+  static String _dateOnly(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
 
   void signOut() {
     token = null;

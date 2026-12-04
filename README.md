@@ -74,6 +74,9 @@ export DB_USERNAME='neondb_owner'
 export DB_PASSWORD='your-neon-password'
 export JWT_SECRET="$(openssl rand -base64 32)"
 export CORS_ALLOWED_ORIGINS='http://localhost:3000'
+export CLOUDINARY_CLOUD_NAME='your-cloud-name'
+export CLOUDINARY_API_KEY='your-api-key'
+export CLOUDINARY_API_SECRET='your-api-secret'
 
 # Optional mock data, on your *development* database only:
 export SPRING_PROFILES_ACTIVE=dev
@@ -91,6 +94,16 @@ cd backend
 ```
 
 The API should answer: `http://localhost:8080/api/v1/health` -> `{"status":"UP"}`.
+
+Keep the Cloudinary credentials on the backend, never in Flutter or Netlify.
+Documents are stored as authenticated raw Cloudinary assets; downloads are
+ownership-checked by the API and proxied from a short-lived signed URL. Uploads
+are limited to 15 MB and accept PDF, JPEG, PNG, GIF, and WebP files. Flyway
+applies `V3__vehicle_documents.sql` automatically.
+In Flutter, documents can be selected or dragged into the upload area from the
+vehicle details drawer or while registering a new vehicle. Registration keeps
+selected documents queued until the vehicle record has been created. Closing an
+upload with unsaved document details prompts before discarding them.
 
 ## Step 4: Flutter web
 
@@ -116,6 +129,21 @@ All vehicle routes require `Authorization: Bearer <token>`.
 | POST | `/api/v1/vehicles` | Register vehicle | 201 |
 | PUT | `/api/v1/vehicles/{uuid}` | Replace vehicle fields | 200 |
 | DELETE | `/api/v1/vehicles/{uuid}` | Soft delete only | 204 |
+| POST | `/api/v1/vehicles/{uuid}/documents` | Upload a document (multipart) | 201 |
+| GET | `/api/v1/vehicles/{uuid}/documents` | List active and archived versions | 200 |
+| GET | `/api/v1/documents/{uuid}` | Get owned document metadata | 200 |
+| GET | `/api/v1/documents/{uuid}/download` | Download owned document bytes | 200 |
+| PUT | `/api/v1/documents/{uuid}` | Update document metadata | 200 |
+| DELETE | `/api/v1/documents/{uuid}` | Soft delete document metadata | 204 |
+
+Document uploads send multipart fields `documentType` (one of `REGISTRATION`,
+`TAX_TOKEN`, `INSURANCE`, `FITNESS_CERTIFICATE`, `ROUTE_PERMIT`, `OTHER`),
+`issueDate` (`YYYY-MM-DD`), optional `expiryDate`, `documentNumber`,
+`documentName`, and a `file` part. Uploading another current document of the
+same type archives its predecessor and lists both versions in document history.
+Renewals are matched by document type and name, allowing multiple named `OTHER`
+documents. Files are validated by their binary signature as well as filename
+extension.
 
 Register JSON:
 
@@ -151,7 +179,7 @@ Errors: `400` invalid form, `401` missing/invalid credentials, `403` restricted 
 
 - Dashboard > New > **Web Service**, link your existing GitHub monorepo.
 - Runtime: **Docker**, root directory `backend`, Dockerfile `Dockerfile`.
-- Add environment variables in Render dashboard: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`.
+- Add environment variables in Render dashboard: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
 - Set `DB_URL` to a JDBC URL (`jdbc:postgresql://...`) and `CORS_ALLOWED_ORIGINS` to `https://your-site.netlify.app` (add any custom domain comma-separated). Do not use a wildcard in production.
 - Leave `SPRING_PROFILES_ACTIVE`, `VMS_DEMO_EMAIL`, and `VMS_DEMO_PASSWORD` **unset** in Render.
 - Set health check path `/api/v1/health`.

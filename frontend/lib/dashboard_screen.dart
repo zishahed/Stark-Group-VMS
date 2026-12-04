@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'main.dart';
 import 'screens.dart' show VehicleFormDialog;
+import 'vehicle_documents.dart';
 
 const _pine = Color(0xFF1C3027);
 const _muted = Color(0xFF647368);
@@ -364,6 +365,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                                           },
                                           child: _VehicleDetailsDrawer(
                                             key: ValueKey(_drawerVehicle!.id),
+                                            api: widget.api,
                                             vehicle: _drawerVehicle!,
                                             onClose: _closeVehicle,
                                             onEdit: _archiving
@@ -1428,11 +1430,13 @@ class _EmptyVehicleDetailsDrawer extends StatelessWidget {
 }
 
 class _VehicleDetailsDrawer extends StatelessWidget {
+  final ApiClient api;
   final Vehicle vehicle;
   final VoidCallback onClose;
   final VoidCallback? onEdit, onArchive;
   const _VehicleDetailsDrawer({
     super.key,
+    required this.api,
     required this.vehicle,
     required this.onClose,
     required this.onEdit,
@@ -1563,6 +1567,8 @@ class _VehicleDetailsDrawer extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 15),
+                  VehicleDocumentsPanel(api: api, vehicle: vehicle),
                 ],
               ),
             ),

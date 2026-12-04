@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -9,6 +10,7 @@ import 'plate_rules.dart';
 
 import 'api.dart';
 import 'main.dart';
+import 'vehicle_documents.dart';
 
 const _pine = Color(0xFF1C3027);
 const _muted = Color(0xFF6E7B72);
@@ -1154,6 +1156,9 @@ class _VehicleFormDialogState extends State<VehicleFormDialog> {
   String _registrationUsage = 'PRIVATE';
   bool saving = false;
   String? numberPlateError;
+  final List<VehicleDocumentDraft> _pendingDocuments = [];
+  String? _createdVehicleId;
+  bool _allowClose = false;
 
   static const types = [
     'SEDAN',
@@ -1279,6 +1284,70 @@ class _VehicleFormDialogState extends State<VehicleFormDialog> {
     );
   }
 
+  Future<void> _addVehicleDocument() async {
+    final document = await showVehicleDocumentUploadDialog(context);
+    if (document == null || !mounted) return;
+    setState(() => _pendingDocuments.add(document));
+  }
+
+  Future<void> _attemptClose() async {
+    if (_pendingDocuments.isEmpty) {
+      Navigator.pop(context, _createdVehicleId != null);
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard pending documents?'),
+        content: Text(
+          _createdVehicleId == null
+              ? 'Your selected files have not been uploaded.'
+              : 'The vehicle is saved. Pending document uploads will be discarded.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (discard != true || !mounted) return;
+    _allowClose = true;
+    setState(() => _pendingDocuments.clear());
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) Navigator.pop(context, _createdVehicleId != null);
+  }
+
+  Future<void> _removePendingDocument(int index) async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard this document?'),
+        content: Text(
+          '${_pendingDocuments[index].documentName} has not been uploaded.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) {
+      setState(() => _pendingDocuments.removeAt(index));
+    }
+  }
+
   Future<void> save() async {
     if (!(form.currentState?.validate() ?? false)) return;
 
@@ -1314,7 +1383,29 @@ class _VehicleFormDialogState extends State<VehicleFormDialog> {
     setState(() => saving = true);
     try {
       if (widget.vehicle == null) {
-        await widget.api.createVehicle(body);
+        if (_createdVehicleId == null) {
+          final created = await widget.api.createVehicle(body);
+          _createdVehicleId = created.id;
+        } else {
+          await widget.api.updateVehicle(_createdVehicleId!, body);
+        }
+        for (final document in List<VehicleDocumentDraft>.of(
+          _pendingDocuments,
+        )) {
+          await widget.api.uploadVehicleDocument(
+            vehicleId: _createdVehicleId!,
+            documentType: document.documentType,
+            bytes: document.bytes,
+            filename: document.filename,
+            documentName: document.documentName,
+            documentNumber: document.documentNumber,
+            issueDate: document.issueDate,
+            expiryDate: document.expiryDate,
+          );
+          if (mounted) {
+            setState(() => _pendingDocuments.remove(document));
+          }
+        }
       } else {
         await widget.api.updateVehicle(widget.vehicle!.id, body);
       }
@@ -1341,6 +1432,68 @@ class _VehicleFormDialogState extends State<VehicleFormDialog> {
     }
   }
 
+  Widget _vehicleDocumentsSection() {
+    if (widget.vehicle != null) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0F6F1),
+        border: Border.all(color: const Color(0xFFD8E5DB)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Vehicle documents (optional)',
+                  style: TextStyle(fontWeight: FontWeight.w800, color: _pine),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: saving ? null : _addVehicleDocument,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add document'),
+              ),
+            ],
+          ),
+          const Text(
+            'Documents are uploaded after this vehicle is registered.',
+            style: TextStyle(color: _muted, fontSize: 12),
+          ),
+          if (_pendingDocuments.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (var index = 0; index < _pendingDocuments.length; index++)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.description_outlined, color: _pine),
+                title: Text(
+                  _pendingDocuments[index].documentName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  _pendingDocuments[index].filename,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  tooltip: 'Discard document',
+                  onPressed: saving
+                      ? null
+                      : () => _removePendingDocument(index),
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
@@ -1352,323 +1505,331 @@ class _VehicleFormDialogState extends State<VehicleFormDialog> {
       registrationDigits: fields['numberPlate']?.text ?? '',
     );
 
-    return Dialog(
-      backgroundColor: ivory,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: SizedBox(
-        width: math.min(750, screen.width - 30),
-        height: math.min(770, screen.height - 50),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 18, 10, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.vehicle == null
-                          ? 'Register a new vehicle'
-                          : 'Edit vehicle details',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 23,
+    return PopScope<bool>(
+      canPop: _pendingDocuments.isEmpty || _allowClose,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_attemptClose());
+      },
+      child: Dialog(
+        backgroundColor: ivory,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: SizedBox(
+          width: math.min(750, screen.width - 30),
+          height: math.min(770, screen.height - 50),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 18, 10, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.vehicle == null
+                            ? 'Register a new vehicle'
+                            : 'Edit vehicle details',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 23,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: saving
-                        ? null
-                        : () => Navigator.pop(context, false),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
+                    IconButton(
+                      onPressed: saving ? null : _attemptClose,
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
               ),
-            ),
 
-            Expanded(
-              child: Form(
-                key: form,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(22),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final width = constraints.maxWidth > 560
-                          ? (constraints.maxWidth - 16) / 2
-                          : constraints.maxWidth;
+              Expanded(
+                child: Form(
+                  key: form,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(22),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final width = constraints.maxWidth > 560
+                            ? (constraints.maxWidth - 16) / 2
+                            : constraints.maxWidth;
 
-                      return Wrap(
-                        spacing: 16,
-                        runSpacing: 16,
-                        children: [
-                          SizedBox(
-                            width: width,
-                            child: textField('vehicleName', 'Vehicle name'),
-                          ),
-
-                          SizedBox(
-                            width: width,
-                            child: textField('manufacturer', 'Manufacturer'),
-                          ),
-
-                          SizedBox(
-                            width: width,
-                            child: textField('model', 'Model'),
-                          ),
-
-                          SizedBox(
-                            width: width,
-                            child: textField('color', 'Color', maxLength: 30),
-                          ),
-
-                          SizedBox(
-                            width: width,
-                            child: textField(
-                              'seatCapacity',
-                              'Seat capacity',
-                              numeric: true,
-                              min: 1,
-                              max: 80,
-                              maxLength: 2,
+                        return Wrap(
+                          spacing: 16,
+                          runSpacing: 16,
+                          children: [
+                            SizedBox(
+                              width: width,
+                              child: textField('vehicleName', 'Vehicle name'),
                             ),
-                          ),
 
-                          SizedBox(
-                            width: width,
-                            child: TextFormField(
-                              controller: fields['engineCc'],
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Engine Capacity (CC)',
-                                hintText: 'e.g. 1500',
+                            SizedBox(
+                              width: width,
+                              child: textField('manufacturer', 'Manufacturer'),
+                            ),
+
+                            SizedBox(
+                              width: width,
+                              child: textField('model', 'Model'),
+                            ),
+
+                            SizedBox(
+                              width: width,
+                              child: textField('color', 'Color', maxLength: 30),
+                            ),
+
+                            SizedBox(
+                              width: width,
+                              child: textField(
+                                'seatCapacity',
+                                'Seat capacity',
+                                numeric: true,
+                                min: 1,
+                                max: 80,
+                                maxLength: 2,
                               ),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(5),
-                              ],
-                              onChanged: (_) => setState(() {}),
-                              validator: (value) {
-                                final cc = int.tryParse(value ?? '');
-
-                                if (cc == null || cc <= 0 || cc > 20000) {
-                                  return 'Enter valid engine CC';
-                                }
-
-                                return null;
-                              },
                             ),
-                          ),
 
-                          SizedBox(
-                            width: width,
-                            child: drop(
-                              'Vehicle type',
-                              type,
-                              types,
-                              (v) => type = v,
-                            ),
-                          ),
-
-                          SizedBox(
-                            width: width,
-                            child: drop(
-                              'Fuel type',
-                              fuel,
-                              fuels,
-                              (v) => fuel = v,
-                            ),
-                          ),
-
-                          SizedBox(
-                            width: width,
-                            child: drop(
-                              'Status',
-                              status,
-                              statuses,
-                              (v) => status = v,
-                            ),
-                          ),
-
-                          SizedBox(
-                            width: width,
-                            child: textField(
-                              'manufactureYear',
-                              'Manufacture year',
-                              numeric: true,
-                              min: 1950,
-                              max: DateTime.now().year,
-                              maxLength: 4,
-                            ),
-                          ),
-
-                          SizedBox(
-                            width: width,
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _registrationUsage,
-                              decoration: const InputDecoration(
-                                labelText: 'Registration usage',
-                              ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'PRIVATE',
-                                  child: Text('Private'),
+                            SizedBox(
+                              width: width,
+                              child: TextFormField(
+                                controller: fields['engineCc'],
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'Engine Capacity (CC)',
+                                  hintText: 'e.g. 1500',
                                 ),
-                                DropdownMenuItem(
-                                  value: 'COMMERCIAL',
-                                  child: Text('Commercial / Hire'),
-                                ),
-                              ],
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() {
-                                    _registrationUsage = value;
-                                  });
-                                }
-                              },
-                            ),
-                          ),
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(5),
+                                ],
+                                onChanged: (_) => setState(() {}),
+                                validator: (value) {
+                                  final cc = int.tryParse(value ?? '');
 
-                          SizedBox(
-                            width: width,
-                            child: TextFormField(
-                              controller: fields['numberPlate'],
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(
-                                errorText: numberPlateError,
-                                labelText: 'Registration number',
-                                hintText: '123456',
-                                helperText: 'Enter the 6-digit BRTA number',
-                              ),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(6),
-                              ],
-                              onChanged: (_) => setState(() {}),
-                              validator: (value) {
-                                if (value == null ||
-                                    !RegExp(r'^\d{6}$').hasMatch(value)) {
-                                  return 'Enter exactly 6 digits';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
+                                  if (cc == null || cc <= 0 || cc > 20000) {
+                                    return 'Enter valid engine CC';
+                                  }
 
-                          SizedBox(
-                            width: constraints.maxWidth,
-                            child: Container(
-                              padding: const EdgeInsets.all(18),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF0F6F1),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: const Color(0xFFD8E5DB),
-                                ),
+                                  return null;
+                                },
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'AUTOMATIC NUMBER PLATE',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 1,
-                                    ),
+                            ),
+
+                            SizedBox(
+                              width: width,
+                              child: drop(
+                                'Vehicle type',
+                                type,
+                                types,
+                                (v) => type = v,
+                              ),
+                            ),
+
+                            SizedBox(
+                              width: width,
+                              child: drop(
+                                'Fuel type',
+                                fuel,
+                                fuels,
+                                (v) => fuel = v,
+                              ),
+                            ),
+
+                            SizedBox(
+                              width: width,
+                              child: drop(
+                                'Status',
+                                status,
+                                statuses,
+                                (v) => status = v,
+                              ),
+                            ),
+
+                            SizedBox(
+                              width: width,
+                              child: textField(
+                                'manufactureYear',
+                                'Manufacture year',
+                                numeric: true,
+                                min: 1950,
+                                max: DateTime.now().year,
+                                maxLength: 4,
+                              ),
+                            ),
+
+                            SizedBox(
+                              width: width,
+                              child: DropdownButtonFormField<String>(
+                                initialValue: _registrationUsage,
+                                decoration: const InputDecoration(
+                                  labelText: 'Registration usage',
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'PRIVATE',
+                                    child: Text('Private'),
                                   ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    generatedPlate ??
-                                        'Complete the vehicle details',
-                                    style: const TextStyle(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  const Text(
-                                    'Plate class is suggested from '
-                                    'vehicle type, CC and usage. '
-                                    'Verify against the BRTA certificate.',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.black54,
-                                    ),
+                                  DropdownMenuItem(
+                                    value: 'COMMERCIAL',
+                                    child: Text('Commercial / Hire'),
                                   ),
                                 ],
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    setState(() {
+                                      _registrationUsage = value;
+                                    });
+                                  }
+                                },
                               ),
                             ),
-                          ),
 
-                          SizedBox(
-                            width: constraints.maxWidth,
-                            child: textField(
-                              'assignedDepot',
-                              'Assigned station / depot',
-                              maxLength: 100,
+                            SizedBox(
+                              width: width,
+                              child: TextFormField(
+                                controller: fields['numberPlate'],
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  errorText: numberPlateError,
+                                  labelText: 'Registration number',
+                                  hintText: '123456',
+                                  helperText: 'Enter the 6-digit BRTA number',
+                                ),
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(6),
+                                ],
+                                onChanged: (_) => setState(() {}),
+                                validator: (value) {
+                                  if (value == null ||
+                                      !RegExp(r'^\d{6}$').hasMatch(value)) {
+                                    return 'Enter exactly 6 digits';
+                                  }
+                                  return null;
+                                },
+                              ),
                             ),
-                          ),
 
-                          SizedBox(
-                            width: constraints.maxWidth,
-                            child: textField(
-                              'notes',
-                              'Notes (optional)',
-                              optional: true,
-                              maxLength: 500,
+                            SizedBox(
+                              width: constraints.maxWidth,
+                              child: Container(
+                                padding: const EdgeInsets.all(18),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF0F6F1),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: const Color(0xFFD8E5DB),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'AUTOMATIC NUMBER PLATE',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      generatedPlate ??
+                                          'Complete the vehicle details',
+                                      style: const TextStyle(
+                                        fontSize: 21,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    const Text(
+                                      'Plate class is suggested from '
+                                      'vehicle type, CC and usage. '
+                                      'Verify against the BRTA certificate.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.black54,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
-                      );
-                    },
+
+                            SizedBox(
+                              width: constraints.maxWidth,
+                              child: textField(
+                                'assignedDepot',
+                                'Assigned station / depot',
+                                maxLength: 100,
+                              ),
+                            ),
+
+                            SizedBox(
+                              width: constraints.maxWidth,
+                              child: textField(
+                                'notes',
+                                'Notes (optional)',
+                                optional: true,
+                                maxLength: 500,
+                              ),
+                            ),
+
+                            if (widget.vehicle == null)
+                              SizedBox(
+                                width: constraints.maxWidth,
+                                child: _vehicleDocumentsSection(),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
-            ),
 
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: saving
-                        ? null
-                        : () => Navigator.pop(context, false),
-                    child: const Text('Cancel'),
-                  ),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: saving ? null : _attemptClose,
+                      child: const Text('Cancel'),
+                    ),
 
-                  const SizedBox(width: 12),
+                    const SizedBox(width: 12),
 
-                  FilledButton.icon(
-                    onPressed: saving ? null : save,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
+                    FilledButton.icon(
+                      onPressed: saving ? null : save,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
+                      ),
+                      icon: saving
+                          ? const SizedBox(
+                              height: 16,
+                              width: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(
+                        widget.vehicle == null
+                            ? 'Register vehicle'
+                            : 'Save changes',
                       ),
                     ),
-                    icon: saving
-                        ? const SizedBox(
-                            height: 16,
-                            width: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.save_outlined),
-                    label: Text(
-                      widget.vehicle == null
-                          ? 'Register vehicle'
-                          : 'Save changes',
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
