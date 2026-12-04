@@ -5,7 +5,7 @@ This is an **overlay for your already-created monorepo**, not a replacement for 
 ## Architecture / decisions
 
 - Flutter Web on Netlify -> HTTPS REST/JSON -> Spring Boot 4.1.2 on Render -> PostgreSQL on Neon.
-- Spring Security resource server verifies HMAC-SHA256 JWT access tokens. Expiry: two hours. Tokens are held in Flutter application memory; reload signs out.
+- Spring Security resource server verifies HMAC-SHA256 JWT access tokens. Access tokens expire after 15 minutes; seven-day refresh tokens are stored as hashes in Neon and sent to Flutter Web in an HttpOnly cookie.
 - BCrypt password hashing, auth validation, CORS restricted to configured web origin, stateless API, no database credentials in Flutter.
 - Every vehicle belongs to the authenticated user. A user receives HTTP 404 when attempting to read/edit/archive another user's vehicle.
 - `DELETE /api/v1/vehicles/{id}` performs a soft delete. It sets `is_deleted=true` and updates `updated_at`.
@@ -28,6 +28,11 @@ This is an **overlay for your already-created monorepo**, not a replacement for 
 │   ├── lib/main.dart            (replace your generated file)
 │   ├── lib/api.dart
 │   ├── lib/screens.dart
+│   ├── lib/dashboard_screen.dart
+│   ├── lib/dashboard_summary.dart
+│   ├── lib/drivers.dart
+│   ├── lib/maintenance.dart
+│   ├── lib/vehicle_documents.dart
 │   └── pubspec.yaml             (keep generated file; add `http: ^1.3.0`)
 ├── scripts/
 │   ├── build_flutter_web.sh
@@ -103,13 +108,14 @@ cd backend
 ./mvnw spring-boot:run
 ```
 
-The API should answer: `http://localhost:8080/api/v1/health` -> `{"status":"UP"}`.
+The API should answer: `http://localhost:8080/api/v2/health` -> `{"status":"UP"}`.
 
 Keep the Cloudinary credentials on the backend, never in Flutter or Netlify.
 Documents are stored as authenticated raw Cloudinary assets; downloads are
 ownership-checked by the API and proxied from a short-lived signed URL. Uploads
 are limited to 15 MB and accept PDF, JPEG, PNG, GIF, and WebP files. Flyway
-applies `V3__vehicle_documents.sql` and `V4__refresh_sessions.sql` automatically.
+applies the database migrations in order, including vehicle documents,
+maintenance records, driver assignments, and refresh sessions.
 In Flutter, documents can be selected or dragged into the upload area from the
 vehicle details drawer or while registering a new vehicle. Registration keeps
 selected documents queued until the vehicle record has been created. Closing an
@@ -125,23 +131,60 @@ flutter run -d chrome --web-port=3000 --dart-define=API_BASE_URL=http://localhos
 
 Open `http://localhost:3000`. With `dev` profile and demo vars, sign in using your configured email/password and see six database-backed demo vehicles. Or create your own account and add vehicles.
 
+The Flutter app includes a vehicle registry with document and maintenance history,
+a driver registry with vehicle assignment history, and a maintenance registry.
+Driver and maintenance registries support filtering, sorting, search, and
+six-item pagination. Their add/assign forms use a vehicle name or plate search
+field that waits 350 ms after typing before showing matching vehicles; a result
+must be selected rather than accepting arbitrary text.
+
+The dashboard action opens the fleet-wide summary for vehicles, drivers,
+documents, and maintenance. These figures are aggregated by PostgreSQL through
+`GET /api/v1/dashboard/summary`; the existing vehicle summary endpoint remains
+available. Vehicle documents can be uploaded from the vehicle details drawer or
+queued during vehicle registration, and renewed documents retain archived
+versions.
+
+On the login screen, invalid credentials and an unreachable API are shown below
+the animated vehicle. The registration form provides a red sign-in action for
+users who already have an account.
+
 ## REST contract
 
 All vehicle routes require `Authorization: Bearer <token>`.
 
 | Method | Path | Purpose | Success |
 | --- | --- | --- | --- |
-| GET | `/api/v1/health` | Liveness | 200 |
+| GET | `/api/v2/health` | Liveness | 200 |
 | POST | `/api/v1/auth/register` | New account + token | 201 |
 | POST | `/api/v1/auth/login` | Obtain token | 200 |
 | POST | `/api/v1/auth/refresh` | Rotate refresh cookie and issue a new access token | 200 |
 | POST | `/api/v1/auth/logout` | Revoke refresh session and clear cookie | 204 |
 | GET | `/api/v1/vehicles?page=0&size=10&search=...` | User's active vehicles, paginated | 200 |
+| GET | `/api/v1/vehicles/summary` | Legacy vehicle summary | 200 |
+| GET | `/api/v1/dashboard/summary` | Aggregated fleet-wide module summary | 200 |
 | GET | `/api/v1/notifications` | Current vehicle-document alerts for the signed-in user | 200 |
 | GET | `/api/v1/vehicles/{uuid}` | One owned, active vehicle | 200 |
 | POST | `/api/v1/vehicles` | Register vehicle | 201 |
 | PUT | `/api/v1/vehicles/{uuid}` | Replace vehicle fields | 200 |
 | DELETE | `/api/v1/vehicles/{uuid}` | Soft delete only | 204 |
+| GET | `/api/v1/drivers` | List the signed-in user's drivers | 200 |
+| POST | `/api/v1/drivers` | Add a driver | 201 |
+| GET | `/api/v1/drivers/{uuid}` | Get an owned driver | 200 |
+| PUT | `/api/v1/drivers/{uuid}` | Update an owned driver | 200 |
+| PATCH | `/api/v1/drivers/{uuid}/status` | Change driver status | 200 |
+| DELETE | `/api/v1/drivers/{uuid}` | Delete an owned driver | 204 |
+| POST | `/api/v1/vehicles/{uuid}/assignments` | Assign an eligible driver | 201 |
+| GET | `/api/v1/vehicles/{uuid}/assignments` | List vehicle assignment history | 200 |
+| GET | `/api/v1/vehicles/{uuid}/assignments/current` | Get current vehicle assignment | 200 |
+| GET | `/api/v1/drivers/{uuid}/assignments` | List driver assignment history | 200 |
+| PATCH | `/api/v1/assignments/{uuid}/end` | End an active assignment | 200 |
+| GET | `/api/v1/maintenance` | List the signed-in user's maintenance records | 200 |
+| POST | `/api/v1/vehicles/{uuid}/maintenance` | Add a vehicle maintenance record | 201 |
+| GET | `/api/v1/vehicles/{uuid}/maintenance` | List a vehicle's maintenance history | 200 |
+| GET | `/api/v1/maintenance/{uuid}` | Get a maintenance record | 200 |
+| PUT | `/api/v1/maintenance/{uuid}` | Update a maintenance record | 200 |
+| PATCH | `/api/v1/maintenance/{uuid}/status` | Change maintenance status | 200 |
 | POST | `/api/v1/vehicles/{uuid}/documents` | Upload a document (multipart) | 201 |
 | GET | `/api/v1/vehicles/{uuid}/documents` | List active and archived versions | 200 |
 | GET | `/api/v1/documents/{uuid}` | Get owned document metadata | 200 |
@@ -184,14 +227,18 @@ Vehicle create/update JSON:
   "engineCc": 2800,
   "vehicleType": "SUV",
   "fuelType": "DIESEL",
-  "status": "AVAILABLE",
+  "status": "ACTIVE",
   "assignedDepot": "Dhaka Central Depot",
   "manufactureYear": 2023,
   "notes": "Office transport"
 }
 ```
 
-Available enums: `vehicleType` = SEDAN/SUV/MICROBUS/BUS/TRUCK/MOTORBIKE/VAN/OTHER; `fuelType` = PETROL/DIESEL/CNG/HYBRID/ELECTRIC/OTHER; `status` = AVAILABLE/ASSIGNED/MAINTENANCE/INACTIVE.
+Available vehicle enums are defined in the backend: vehicle types include SEDAN,
+HATCHBACK, SUV, JEEP, MICROBUS, MINIBUS, BUS, TRUCK, PICKUP, VAN, MOTORBIKE,
+SCOOTER, TAXI, AMBULANCE, TRACTOR, and OTHER; fuel types are PETROL, DIESEL,
+CNG, HYBRID, ELECTRIC, and OTHER; vehicle statuses are ACTIVE, MAINTENANCE,
+and INACTIVE. Assignment state is tracked separately from vehicle status.
 
 Errors: `400` invalid form, `401` missing/invalid credentials, `403` restricted access, `404` vehicle not found, `409` duplicate email/plate. Duplicate plate is enforced both in service logic and a PostgreSQL partial unique index.
 
@@ -202,7 +249,7 @@ Errors: `400` invalid form, `401` missing/invalid credentials, `403` restricted 
 - Add environment variables in Render dashboard: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
 - Set `DB_URL` to a JDBC URL (`jdbc:postgresql://...`) and `CORS_ALLOWED_ORIGINS` to `https://your-site.netlify.app` (add any custom domain comma-separated). Do not use a wildcard in production.
 - Leave `SPRING_PROFILES_ACTIVE`, `VMS_DEMO_EMAIL`, and `VMS_DEMO_PASSWORD` **unset** in Render.
-- Set health check path `/api/v1/health`.
+- Set health check path `/api/v2/health`.
 - The application binds to `PORT` supplied by Render (fallback 8080), listening on `0.0.0.0`.
 
 The Render URL is **public**. This is expected. Authentication + authorization protects application resources; obscuring URLs does not.
@@ -240,7 +287,6 @@ It checks health, anonymous access denial, registration, vehicle creation, dupli
 ## Notes
 
 - Demo records use illustrative registration plates, not BRTA-certified records.
-- Dashboard shows a **global total of the signed-in user's active vehicles** and **per-page** assigned/available/maintenance counts, labeled accordingly.
+- Dashboard summary totals are scoped to the signed-in user. Fleet-wide aggregates are computed by PostgreSQL rather than by loading every module record into Flutter.
 - The `DELETE` endpoint is intentionally not a true database deletion.
-- Browser refresh signs out because tokens are held only in application memory. This is intentional for the MVP security trade-off.
-- The starter has not been compiled or integration-tested in this chat environment because Maven, Flutter, and network package downloads are unavailable here. Run the described commands locally and share compiler output if anything differs in your generated setup.
+- Flutter Web keeps access tokens in memory and uses the HttpOnly refresh cookie to restore sessions after a page reload.
