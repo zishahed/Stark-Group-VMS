@@ -22,6 +22,32 @@ class VmsApp extends StatefulWidget {
 class _VmsAppState extends State<VmsApp> {
   final ApiClient api = ApiClient();
   AuthSession? session;
+  bool _restoringSession = true;
+  String? _restoreError;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final restored = await api.restoreSession();
+      if (!mounted) return;
+      setState(() {
+        session = restored;
+        _restoreError = null;
+        _restoringSession = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _restoreError = error.toString();
+        _restoringSession = false;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -29,8 +55,17 @@ class _VmsAppState extends State<VmsApp> {
     super.dispose();
   }
 
-  void logout() {
-    api.signOut();
+  Future<void> logout() async {
+    try {
+      await api.signOut();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Unable to end session: $error')));
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       session = null;
     });
@@ -92,12 +127,83 @@ class _VmsAppState extends State<VmsApp> {
           ),
         ),
       ),
-      home: session == null
-          ? AuthScreen(
+      home: session != null
+          ? FleetDashboardScreen(api: api, session: session!, onLogout: logout)
+          : _restoringSession
+          ? const _SessionStatusScreen(
+              message: 'Restoring your session...',
+              loading: true,
+            )
+          : _restoreError != null
+          ? _SessionStatusScreen(
+              message: 'Could not restore your session: $_restoreError',
+              onRetry: () {
+                setState(() => _restoringSession = true);
+                _restoreSession();
+              },
+              onContinue: () => setState(() => _restoreError = null),
+            )
+          : AuthScreen(
               api: api,
               onAuthenticated: (s) => setState(() => session = s),
-            )
-          : FleetDashboardScreen(api: api, session: session!, onLogout: logout),
+            ),
+    );
+  }
+}
+
+class _SessionStatusScreen extends StatelessWidget {
+  final String message;
+  final bool loading;
+  final VoidCallback? onRetry;
+  final VoidCallback? onContinue;
+
+  const _SessionStatusScreen({
+    required this.message,
+    this.loading = false,
+    this.onRetry,
+    this.onContinue,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (loading) ...[
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 20),
+                ],
+                Text(message, textAlign: TextAlign.center),
+                if (onRetry != null || onContinue != null) ...[
+                  const SizedBox(height: 20),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    children: [
+                      if (onRetry != null)
+                        FilledButton(
+                          onPressed: onRetry,
+                          child: const Text('Retry'),
+                        ),
+                      if (onContinue != null)
+                        TextButton(
+                          onPressed: onContinue,
+                          child: const Text('Continue to sign in'),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

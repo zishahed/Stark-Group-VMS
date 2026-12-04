@@ -15,3 +15,5 @@ record LoginRequest(
 
 record AuthResponse(String accessToken, String tokenType, long expiresInSeconds,
                     String fullName, String email) {}
+
+record AuthTokenPair(AuthResponse response, String refreshToken) {}

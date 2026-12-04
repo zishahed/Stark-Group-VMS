@@ -74,6 +74,7 @@ export DB_USERNAME='neondb_owner'
 export DB_PASSWORD='your-neon-password'
 export JWT_SECRET="$(openssl rand -base64 32)"
 export CORS_ALLOWED_ORIGINS='http://localhost:3000'
+export REFRESH_COOKIE_SECURE=true
 export CLOUDINARY_CLOUD_NAME='your-cloud-name'
 export CLOUDINARY_API_KEY='your-api-key'
 export CLOUDINARY_API_SECRET='your-api-secret'
@@ -85,6 +86,15 @@ export VMS_DEMO_PASSWORD='choose-your-own-strong-demo-password'
 ```
 
 **Do not run `openssl rand` separately each time you start the server while maintaining sessions.** Store a stable secret in a local, git-ignored `.env` or your IDE's secure run configuration. Rotation immediately invalidates existing JWTs. Do not commit the secret.
+
+Access JWTs expire after 15 minutes. Login and registration also set a
+seven-day, HttpOnly refresh cookie; refresh sessions are stored as token hashes
+in Neon and rotated whenever a new access token is issued. The Flutter web app
+uses the cookie to restore sessions after a page reload and to renew access
+tokens when an API request expires. Keep `REFRESH_COOKIE_SECURE=true` in
+production and list exact frontend origins in `CORS_ALLOWED_ORIGINS` (wildcard
+origins are incompatible with credentialed cookies). For local HTTP development
+without localhost secure-cookie support, set `REFRESH_COOKIE_SECURE=false`.
 
 Run:
 
@@ -99,7 +109,7 @@ Keep the Cloudinary credentials on the backend, never in Flutter or Netlify.
 Documents are stored as authenticated raw Cloudinary assets; downloads are
 ownership-checked by the API and proxied from a short-lived signed URL. Uploads
 are limited to 15 MB and accept PDF, JPEG, PNG, GIF, and WebP files. Flyway
-applies `V3__vehicle_documents.sql` automatically.
+applies `V3__vehicle_documents.sql` and `V4__refresh_sessions.sql` automatically.
 In Flutter, documents can be selected or dragged into the upload area from the
 vehicle details drawer or while registering a new vehicle. Registration keeps
 selected documents queued until the vehicle record has been created. Closing an
@@ -124,6 +134,8 @@ All vehicle routes require `Authorization: Bearer <token>`.
 | GET | `/api/v1/health` | Liveness | 200 |
 | POST | `/api/v1/auth/register` | New account + token | 201 |
 | POST | `/api/v1/auth/login` | Obtain token | 200 |
+| POST | `/api/v1/auth/refresh` | Rotate refresh cookie and issue a new access token | 200 |
+| POST | `/api/v1/auth/logout` | Revoke refresh session and clear cookie | 204 |
 | GET | `/api/v1/vehicles?page=0&size=10&search=...` | User's active vehicles, paginated | 200 |
 | GET | `/api/v1/notifications` | Current vehicle-document alerts for the signed-in user | 200 |
 | GET | `/api/v1/vehicles/{uuid}` | One owned, active vehicle | 200 |

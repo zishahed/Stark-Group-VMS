@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'api_http_client.dart';
+
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'http://localhost:8080',
@@ -261,14 +263,49 @@ class FleetSummary {
 }
 
 class ApiClient {
-  final http.Client _http = http.Client();
+  final http.Client _http = createApiHttpClient();
   String? token;
+  Future<AuthSession?>? _refreshInProgress;
 
   Future<dynamic> _request(
     String method,
     String path, {
     Map<String, dynamic>? body,
     bool authenticated = true,
+    bool refreshOnUnauthorized = true,
+  }) async {
+    var response = await _sendJsonRequest(
+      method,
+      path,
+      body: body,
+      authenticated: authenticated,
+    );
+    if (response.statusCode == 401 &&
+        authenticated &&
+        token != null &&
+        refreshOnUnauthorized) {
+      final session = await _refreshAccessToken();
+      if (session != null) {
+        response = await _sendJsonRequest(
+          method,
+          path,
+          body: body,
+          authenticated: true,
+        );
+      }
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.body.isEmpty) return null;
+      return jsonDecode(response.body);
+    }
+    _throwResponseError(response);
+  }
+
+  Future<http.Response> _sendJsonRequest(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    required bool authenticated,
   }) async {
     final base = apiBaseUrl.replaceFirst(RegExp(r'/$'), '');
     final uri = Uri.parse('$base$path');
@@ -292,11 +329,7 @@ class ApiClient {
         0,
       );
     }
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      if (response.body.isEmpty) return null;
-      return jsonDecode(response.body);
-    }
-    _throwResponseError(response);
+    return response;
   }
 
   Never _throwResponseError(http.Response response) {
@@ -315,24 +348,32 @@ class ApiClient {
     throw ApiException(message, response.statusCode);
   }
 
-  Future<http.Response> _multipartRequest(http.MultipartRequest request) async {
-    if (token != null) {
-      request.headers['Authorization'] = 'Bearer $token';
-    }
-    try {
-      final streamed = await _http.send(request);
-      final response = await http.Response.fromStream(streamed);
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return response;
+  Future<http.Response> _multipartRequest(
+    http.MultipartRequest Function() createRequest,
+  ) async {
+    Future<http.Response> send(http.MultipartRequest request) async {
+      if (token != null) {
+        request.headers['Authorization'] = 'Bearer $token';
       }
-      _throwResponseError(response);
-    } catch (error) {
-      if (error is ApiException) rethrow;
-      throw ApiException(
-        'Cannot reach the server. Check your connection and API URL.',
-        0,
-      );
+      try {
+        return await http.Response.fromStream(await _http.send(request));
+      } catch (error) {
+        throw ApiException(
+          'Cannot reach the server. Check your connection and API URL.',
+          0,
+        );
+      }
     }
+
+    var response = await send(createRequest());
+    if (response.statusCode == 401 && token != null) {
+      final session = await _refreshAccessToken();
+      if (session != null) response = await send(createRequest());
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response;
+    }
+    _throwResponseError(response);
   }
 
   Future<AuthSession> signIn(String email, String password) async {
@@ -357,6 +398,41 @@ class ApiClient {
     final session = AuthSession.fromJson(data as Map<String, dynamic>);
     token = session.token;
     return session;
+  }
+
+  Future<AuthSession?> restoreSession() => _refreshAccessToken();
+
+  Future<AuthSession?> _refreshAccessToken() {
+    final currentRefresh = _refreshInProgress;
+    if (currentRefresh != null) return currentRefresh;
+    late final Future<AuthSession?> refresh;
+    refresh = _performRefresh().whenComplete(() {
+      if (identical(_refreshInProgress, refresh)) {
+        _refreshInProgress = null;
+      }
+    });
+    _refreshInProgress = refresh;
+    return refresh;
+  }
+
+  Future<AuthSession?> _performRefresh() async {
+    try {
+      final data = await _request(
+        'POST',
+        '/api/v1/auth/refresh',
+        authenticated: false,
+        refreshOnUnauthorized: false,
+      );
+      final session = AuthSession.fromJson(data as Map<String, dynamic>);
+      token = session.token;
+      return session;
+    } on ApiException catch (error) {
+      if (error.status == 401) {
+        token = null;
+        return null;
+      }
+      rethrow;
+    }
   }
 
   Future<VehiclePage> listVehicles({
@@ -425,29 +501,40 @@ class ApiClient {
     String? documentName,
   }) async {
     final base = apiBaseUrl.replaceFirst(RegExp(r'/$'), '');
-    final request = http.MultipartRequest(
-      'POST',
-      Uri.parse('$base/api/v1/vehicles/$vehicleId/documents'),
-    );
-    request.fields.addAll({
-      'documentType': documentType.apiValue,
-      'issueDate': _dateOnly(issueDate),
-      if (expiryDate != null) 'expiryDate': _dateOnly(expiryDate),
-      if (documentNumber != null && documentNumber.trim().isNotEmpty)
-        'documentNumber': documentNumber.trim(),
-      if (documentName != null && documentName.trim().isNotEmpty)
-        'documentName': documentName.trim(),
-    });
-    request.files.add(
-      http.MultipartFile.fromBytes('file', bytes, filename: filename),
-    );
-    final response = await _multipartRequest(request);
+    http.MultipartRequest createRequest() {
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$base/api/v1/vehicles/$vehicleId/documents'),
+      );
+      request.fields.addAll({
+        'documentType': documentType.apiValue,
+        'issueDate': _dateOnly(issueDate),
+        if (expiryDate != null) 'expiryDate': _dateOnly(expiryDate),
+        if (documentNumber != null && documentNumber.trim().isNotEmpty)
+          'documentNumber': documentNumber.trim(),
+        if (documentName != null && documentName.trim().isNotEmpty)
+          'documentName': documentName.trim(),
+      });
+      request.files.add(
+        http.MultipartFile.fromBytes('file', bytes, filename: filename),
+      );
+      return request;
+    }
+
+    final response = await _multipartRequest(createRequest);
     return VehicleDocument.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
     );
   }
 
   Future<Uint8List> downloadVehicleDocument(String documentId) async {
+    return _downloadVehicleDocument(documentId, retryAfterRefresh: true);
+  }
+
+  Future<Uint8List> _downloadVehicleDocument(
+    String documentId, {
+    required bool retryAfterRefresh,
+  }) async {
     final base = apiBaseUrl.replaceFirst(RegExp(r'/$'), '');
     final request = http.Request(
       'GET',
@@ -461,6 +548,15 @@ class ApiClient {
       final response = await http.Response.fromStream(streamed);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return response.bodyBytes;
+      }
+      if (response.statusCode == 401 && token != null && retryAfterRefresh) {
+        final session = await _refreshAccessToken();
+        if (session != null) {
+          return await _downloadVehicleDocument(
+            documentId,
+            retryAfterRefresh: false,
+          );
+        }
       }
       _throwResponseError(response);
     } catch (error) {
@@ -503,7 +599,13 @@ class ApiClient {
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
 
-  void signOut() {
+  Future<void> signOut() async {
+    await _request(
+      'POST',
+      '/api/v1/auth/logout',
+      authenticated: false,
+      refreshOnUnauthorized: false,
+    );
     token = null;
   }
 

@@ -28,7 +28,10 @@ vms:
   jwt:
     secret-base64: ${JWT_SECRET}
     issuer: vms-api
-    ttl-minutes: 120
+    ttl-minutes: ${JWT_TTL_MINUTES:15}
+  auth:
+    refresh-ttl-days: ${REFRESH_TOKEN_TTL_DAYS:7}
+    refresh-cookie-secure: ${REFRESH_COOKIE_SECURE:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:8081}
   cloudinary:
