@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'registry_dialog_components.dart';
 
 const _maintenanceGreen = Color(0xFF276447);
 const _maintenanceInk = Color(0xFF1C3027);
@@ -1198,190 +1201,330 @@ class _MaintenanceRecordDialogState extends State<_MaintenanceRecordDialog> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.record != null;
+    final screen = MediaQuery.sizeOf(context);
     return Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 760),
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    isEditing ? 'Edit maintenance record' : 'Add maintenance',
-                    style: const TextStyle(
-                      color: _maintenanceInk,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (widget.selectedVehicleId == null)
-                    DropdownButtonFormField<String>(
-                      initialValue: _vehicleId,
-                      decoration: const InputDecoration(labelText: 'Vehicle'),
-                      items: [
-                        for (final vehicle in widget.vehicles)
-                          DropdownMenuItem(
-                            value: vehicle.id,
-                            child: Text(
-                              '${vehicle.vehicleName} · ${vehicle.numberPlate}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) setState(() => _vehicleId = value);
-                      },
-                    ),
-                  if (widget.selectedVehicleId == null)
-                    const SizedBox(height: 12),
-                  DropdownButtonFormField<MaintenanceType>(
-                    initialValue: _type,
-                    decoration: const InputDecoration(
-                      labelText: 'Maintenance type',
-                    ),
-                    items: [
-                      for (final type in MaintenanceType.values)
-                        DropdownMenuItem(value: type, child: Text(type.label)),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => _type = value);
-                    },
-                  ),
-                  if (!isEditing) ...[
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<MaintenanceStatus>(
-                      initialValue: _status,
-                      decoration: const InputDecoration(
-                        labelText: 'Initial status',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: MaintenanceStatus.scheduled,
-                          child: Text('Scheduled'),
-                        ),
-                        DropdownMenuItem(
-                          value: MaintenanceStatus.inProgress,
-                          child: Text('In progress'),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) setState(() => _status = value);
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  _DateField(
-                    label: 'Service date',
-                    value: _formatDate(_serviceDate),
-                    onTap: () => _pickDate(nextService: false),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _workshop,
-                    maxLength: 150,
-                    decoration: const InputDecoration(
-                      labelText: 'Workshop',
-                      counterText: '',
-                    ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Enter a workshop'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _cost,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d{0,10}(\.\d{0,2})?$'),
-                      ),
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: 'Cost (BDT, optional)',
-                      prefixText: '৳ ',
-                    ),
-                    validator: (value) {
-                      final text = value?.trim() ?? '';
-                      if (text.isNotEmpty &&
-                          !RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(text)) {
-                        return 'Use up to 10 digits and 2 decimals';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _odometer,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(
-                      labelText: 'Odometer (km, optional)',
-                    ),
-                    validator: (value) =>
-                        value != null && value.trim().length > 18
-                        ? 'Odometer value is too large'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  _DateField(
-                    label: 'Next service date (optional)',
-                    value: _nextServiceDate == null
-                        ? 'Not set'
-                        : _formatDate(_nextServiceDate!),
-                    onTap: () => _pickDate(nextService: true),
-                    onClear: _nextServiceDate == null
-                        ? null
-                        : () => setState(() => _nextServiceDate = null),
-                  ),
-                  if (_status == MaintenanceStatus.completed && isEditing) ...[
-                    const SizedBox(height: 12),
-                    _DateField(
-                      label: 'Completed date',
-                      value: _completedDate == null
-                          ? 'Choose date'
-                          : _formatDate(_completedDate!),
-                      onTap: _pickCompletedDate,
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _notes,
-                    maxLines: 3,
-                    maxLength: 5000,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes (optional)',
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      backgroundColor: registryDialogSurface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: SizedBox(
+        width: math.min(560, screen.width - 40),
+        height: math.min(740, screen.height - 32),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 18, 12, 14),
+              child: RegistryDialogHeader(
+                icon: Icons.build_outlined,
+                title: isEditing ? 'Edit maintenance' : 'Add maintenance',
+                subtitle: isEditing
+                    ? 'Update this vehicle service record'
+                    : 'Record a service or maintenance event',
+                onClose: () => Navigator.pop(context),
+              ),
+            ),
+            Expanded(
+              child: Form(
+                key: _formKey,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 14),
+                  child: Column(
                     children: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel'),
+                      const RegistryDialogBanner(
+                        icon: Icons.calendar_month_outlined,
+                        eyebrow: 'Maintenance record',
+                        title: 'Enter service details',
+                        description: 'Keep a complete maintenance history for this vehicle.',
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: _save,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _maintenanceGreen,
-                        ),
-                        child: Text(isEditing ? 'Save changes' : 'Add record'),
+                      const SizedBox(height: 14),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final fieldWidth = constraints.maxWidth > 500
+                              ? (constraints.maxWidth - 14) / 2
+                              : constraints.maxWidth;
+                          return Wrap(
+                            spacing: 14,
+                            runSpacing: 12,
+                            children: [
+                              if (widget.selectedVehicleId == null)
+                                SizedBox(
+                                  width: constraints.maxWidth,
+                                  child: RegistryFormField(
+                                    label: 'Vehicle',
+                                    requiredField: true,
+                                    child: DropdownButtonFormField<String>(
+                                      isExpanded: true,
+                                      initialValue: _vehicleId,
+                                      decoration: registryInputDecoration(
+                                        prefixIcon: const Icon(
+                                          Icons.directions_car_filled_outlined,
+                                          size: 19,
+                                          color: registryDialogGreen,
+                                        ),
+                                      ),
+                                      items: [
+                                        for (final vehicle in widget.vehicles)
+                                          DropdownMenuItem(
+                                            value: vehicle.id,
+                                            child: Text(
+                                              '${vehicle.vehicleName} · ${vehicle.numberPlate}',
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                      ],
+                                      onChanged: (value) {
+                                        if (value != null) {
+                                          setState(() => _vehicleId = value);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              SizedBox(
+                                width: fieldWidth,
+                                child: RegistryFormField(
+                                  label: 'Maintenance type',
+                                  requiredField: true,
+                                  child:
+                                      DropdownButtonFormField<MaintenanceType>(
+                                        isExpanded: true,
+                                        initialValue: _type,
+                                        decoration: registryInputDecoration(
+                                          prefixIcon: const Icon(
+                                            Icons.build_outlined,
+                                            size: 19,
+                                            color: registryDialogGreen,
+                                          ),
+                                        ),
+                                        items: [
+                                          for (final type
+                                              in MaintenanceType.values)
+                                            DropdownMenuItem(
+                                              value: type,
+                                              child: Text(type.label),
+                                            ),
+                                        ],
+                                        onChanged: (value) {
+                                          if (value != null) {
+                                            setState(() => _type = value);
+                                          }
+                                        },
+                                      ),
+                                ),
+                              ),
+                              if (!isEditing)
+                                SizedBox(
+                                  width: fieldWidth,
+                                  child: RegistryFormField(
+                                    label: 'Initial status',
+                                    requiredField: true,
+                                    child:
+                                        DropdownButtonFormField<
+                                          MaintenanceStatus
+                                        >(
+                                          isExpanded: true,
+                                          initialValue: _status,
+                                          decoration: registryInputDecoration(
+                                            prefixIcon: const Icon(
+                                              Icons.layers_outlined,
+                                              size: 19,
+                                              color: registryDialogGreen,
+                                            ),
+                                          ),
+                                          items: const [
+                                            DropdownMenuItem(
+                                              value:
+                                                  MaintenanceStatus.scheduled,
+                                              child: Text('Scheduled'),
+                                            ),
+                                            DropdownMenuItem(
+                                              value:
+                                                  MaintenanceStatus.inProgress,
+                                              child: Text('In progress'),
+                                            ),
+                                          ],
+                                          onChanged: (value) {
+                                            if (value != null) {
+                                              setState(() => _status = value);
+                                            }
+                                          },
+                                        ),
+                                  ),
+                                ),
+                              SizedBox(
+                                width: fieldWidth,
+                                child: _DateField(
+                                  label: 'Service date',
+                                  value: _formatDate(_serviceDate),
+                                  requiredField: true,
+                                  onTap: () => _pickDate(nextService: false),
+                                ),
+                              ),
+                              SizedBox(
+                                width: fieldWidth,
+                                child: _DateField(
+                                  label: 'Next service date',
+                                  value: _nextServiceDate == null
+                                      ? 'Not set'
+                                      : _formatDate(_nextServiceDate!),
+                                  onTap: () => _pickDate(nextService: true),
+                                  onClear: _nextServiceDate == null
+                                      ? null
+                                      : () => setState(
+                                          () => _nextServiceDate = null,
+                                        ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: fieldWidth,
+                                child: RegistryFormField(
+                                  label: 'Workshop',
+                                  child: TextFormField(
+                                    controller: _workshop,
+                                    maxLength: 150,
+                                    decoration: registryInputDecoration(
+                                      hintText: 'e.g. Central Workshop',
+                                      prefixIcon: const Icon(
+                                        Icons.storefront_outlined,
+                                        size: 19,
+                                        color: registryDialogGreen,
+                                      ),
+                                    ).copyWith(counterText: ''),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: fieldWidth,
+                                child: RegistryFormField(
+                                  label: 'Cost (BDT, optional)',
+                                  child: TextFormField(
+                                    controller: _cost,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                          decimal: true,
+                                        ),
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.allow(
+                                        RegExp(r'^\d{0,10}(\.\d{0,2})?$'),
+                                      ),
+                                    ],
+                                    decoration: registryInputDecoration(
+                                      hintText: 'e.g. 15,000',
+                                      prefixIcon: const Icon(
+                                        Icons.payments_outlined,
+                                        size: 19,
+                                        color: registryDialogGreen,
+                                      ),
+                                    ),
+                                    validator: (value) {
+                                      final text = value?.trim() ?? '';
+                                      if (text.isNotEmpty &&
+                                          !RegExp(r'^\d{1,10}(\.\d{1,2})?$')
+                                              .hasMatch(text)) {
+                                        return 'Use up to 10 digits and 2 decimals';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: fieldWidth,
+                                child: RegistryFormField(
+                                  label: 'Odometer (km, optional)',
+                                  child: TextFormField(
+                                    controller: _odometer,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    decoration: registryInputDecoration(
+                                      hintText: 'e.g. 45,230',
+                                      prefixIcon: const Icon(
+                                        Icons.speed_outlined,
+                                        size: 19,
+                                        color: registryDialogGreen,
+                                      ),
+                                    ),
+                                    validator: (value) =>
+                                        value != null &&
+                                            value.trim().length > 18
+                                        ? 'Odometer value is too large'
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                              if (_status == MaintenanceStatus.completed &&
+                                  isEditing)
+                                SizedBox(
+                                  width: fieldWidth,
+                                  child: _DateField(
+                                    label: 'Completed date',
+                                    value: _completedDate == null
+                                        ? 'Choose date'
+                                        : _formatDate(_completedDate!),
+                                    requiredField: true,
+                                    onTap: _pickCompletedDate,
+                                  ),
+                                ),
+                              SizedBox(
+                                width: constraints.maxWidth,
+                                child: RegistryFormField(
+                                  label: 'Notes (optional)',
+                                  child: TextFormField(
+                                    controller: _notes,
+                                    minLines: 3,
+                                    maxLines: 3,
+                                    maxLength: 5000,
+                                    decoration: registryInputDecoration(
+                                      hintText: 'Add service details, replaced parts, or other notes...',
+                                      prefixIcon: const Icon(
+                                        Icons.notes_outlined,
+                                        size: 19,
+                                        color: registryDialogGreen,
+                                      ),
+                                      alignLabelWithHint: true,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 20, 18),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton.icon(
+                    onPressed: _save,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: registryDialogGreen,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 15,
+                      ),
+                    ),
+                    icon: Icon(
+                      isEditing ? Icons.save_outlined : Icons.build_outlined,
+                    ),
+                    label: Text(isEditing ? 'Save changes' : 'Add record'),
                   ),
                 ],
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -1409,46 +1552,51 @@ class _DateField extends StatelessWidget {
   final String value;
   final VoidCallback onTap;
   final VoidCallback? onClear;
+  final bool requiredField;
 
   const _DateField({
     required this.label,
     required this.value,
     required this.onTap,
     this.onClear,
+    this.requiredField = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InputDecorator(
-      decoration: InputDecoration(labelText: label),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_month_outlined,
-                      size: 19,
-                      color: _maintenanceGreen,
-                    ),
-                    const SizedBox(width: 9),
-                    Text(value),
-                  ],
-                ),
+    return RegistryFormField(
+      label: label,
+      requiredField: requiredField,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: InputDecorator(
+          decoration: registryInputDecoration(
+            prefixIcon: const Icon(
+              Icons.calendar_month_outlined,
+              size: 19,
+              color: registryDialogGreen,
+            ),
+            suffixIcon: onClear == null
+                ? null
+                : IconButton(
+                    tooltip: 'Clear date',
+                    onPressed: onClear,
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                color: value == 'Not set'
+                    ? registryDialogMuted
+                    : registryDialogInk,
               ),
             ),
           ),
-          if (onClear != null)
-            IconButton(
-              tooltip: 'Clear date',
-              onPressed: onClear,
-              icon: const Icon(Icons.close_rounded, size: 18),
-            ),
-        ],
+        ),
       ),
     );
   }

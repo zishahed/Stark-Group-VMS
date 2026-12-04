@@ -57,11 +57,15 @@ public class VehicleService {
         if (q.length() > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search is too long");
         }
-        if (assignmentStatus != null && !assignmentStatus.isBlank()) {
+        String normalizedAssignmentStatus = assignmentStatus == null
+            ? ""
+            : assignmentStatus.trim().toUpperCase(Locale.ROOT);
+        if (!normalizedAssignmentStatus.isEmpty()
+                && !normalizedAssignmentStatus.equals("ASSIGNED")
+                && !normalizedAssignmentStatus.equals("UNASSIGNED")) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
-                "Assignment filtering is unavailable until driver assignments are implemented"
-            );
+                "Assignment status must be ASSIGNED or UNASSIGNED");
         }
         String sortField = sortBy == null ? "createdAt" : sortBy.trim();
         if (!SORT_FIELDS.contains(sortField)) {
@@ -97,6 +101,11 @@ public class VehicleService {
             specification = specification.and(
                 VehicleSpecification.hasFuelType(fuelType));
         }
+        if (!normalizedAssignmentStatus.isEmpty()) {
+            specification = specification.and(
+                VehicleSpecification.hasAssignmentStatus(
+                    normalizedAssignmentStatus.equals("ASSIGNED")));
+        }
         if (!q.isEmpty()) {
             specification = specification.and(
                 VehicleSpecification.matchesSearch(q));
@@ -117,9 +126,19 @@ public class VehicleService {
         UUID ownerId = owner(jwt);
         long total = vehicles.countByOwnerIdAndDeletedFalse(ownerId);
         long active = vehicles.countByOwnerIdAndDeletedFalseAndStatus(ownerId, VehicleStatus.ACTIVE);
+        long assigned = vehicles.countCurrentAssignmentsByOwner(ownerId);
+        long assignedActive = vehicles.countCurrentAssignmentsByOwnerAndStatus(
+            ownerId,
+            VehicleStatus.ACTIVE);
         long maintenance = vehicles.countByOwnerIdAndDeletedFalseAndStatus(ownerId, VehicleStatus.MAINTENANCE);
         long inactive = vehicles.countByOwnerIdAndDeletedFalseAndStatus(ownerId, VehicleStatus.INACTIVE);
-        return new FleetSummaryResponse(total, active, active, 0, maintenance, inactive);
+        return new FleetSummaryResponse(
+            total,
+            active,
+            Math.max(0, active - assignedActive),
+            assigned,
+            maintenance,
+            inactive);
     }
 
     @Transactional(readOnly = true)

@@ -2,7 +2,14 @@ package com.vms.backend.vehicle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.vms.backend.driver.Driver;
+import com.vms.backend.driver.DriverAssignment;
+import com.vms.backend.driver.DriverAssignmentRepository;
+import com.vms.backend.driver.DriverRepository;
+import com.vms.backend.driver.DriverRequest;
+import com.vms.backend.driver.DriverStatus;
 import java.util.UUID;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,6 +30,12 @@ import org.springframework.transaction.annotation.Transactional;
 class VehicleFilteringIntegrationTest {
     @Autowired
     private VehicleRepository vehicles;
+
+    @Autowired
+    private DriverRepository drivers;
+
+    @Autowired
+    private DriverAssignmentRepository assignments;
 
     @Autowired
     private VehicleService service;
@@ -120,6 +133,74 @@ class VehicleFilteringIntegrationTest {
 
         assertEquals(1, result.total());
         assertEquals(inactive.getId(), result.items().getFirst().id());
+    }
+
+    @Test
+    void filtersVehiclesByCurrentDriverAssignment() {
+        UUID ownerId = UUID.randomUUID();
+        Vehicle assigned = saveVehicle(
+            ownerId,
+            "Assigned van",
+            "Toyota",
+            "FILTER-021",
+            VehicleType.VAN,
+            FuelType.DIESEL,
+            VehicleStatus.ACTIVE,
+            false);
+        saveVehicle(
+            ownerId,
+            "Unassigned van",
+            "Toyota",
+            "FILTER-022",
+            VehicleType.VAN,
+            FuelType.DIESEL,
+            VehicleStatus.ACTIVE,
+            false);
+        Driver driver = drivers.saveAndFlush(new Driver(
+            ownerId,
+            new DriverRequest(
+                "Assigned driver",
+                "+8801700000000",
+                null,
+                "FILTER-LICENSE-021",
+                "Professional",
+                LocalDate.now().plusDays(30),
+                LocalDate.now().minusYears(1),
+                "Central depot",
+                DriverStatus.ACTIVE,
+                "")));
+        assignments.saveAndFlush(
+            new DriverAssignment(assigned, driver, ownerId, ""));
+
+        PageResponse<VehicleResponse> assignedResult = service.list(
+            jwt(ownerId),
+            0,
+            10,
+            "",
+            null,
+            null,
+            null,
+            "ASSIGNED",
+            "numberPlate",
+            "asc");
+        PageResponse<VehicleResponse> unassignedResult = service.list(
+            jwt(ownerId),
+            0,
+            10,
+            "",
+            null,
+            null,
+            null,
+            "UNASSIGNED",
+            "numberPlate",
+            "asc");
+
+        assertEquals(1, assignedResult.total());
+        assertEquals(assigned.getId(), assignedResult.items().getFirst().id());
+        assertEquals(1, unassignedResult.total());
+        assertEquals(
+            "FILTER-022",
+            unassignedResult.items().getFirst().numberPlate());
     }
 
     @Test

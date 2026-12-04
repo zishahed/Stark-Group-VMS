@@ -118,6 +118,7 @@ void main() {
         status: 'ACTIVE',
         vehicleType: 'SUV',
         fuelType: 'DIESEL',
+        assignmentStatus: 'ASSIGNED',
         sortBy: 'numberPlate',
         direction: 'asc',
       );
@@ -131,6 +132,7 @@ void main() {
         'status': 'ACTIVE',
         'vehicleType': 'SUV',
         'fuelType': 'DIESEL',
+        'assignmentStatus': 'ASSIGNED',
         'sortBy': 'numberPlate',
         'direction': 'asc',
       });

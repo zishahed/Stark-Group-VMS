@@ -1,5 +1,6 @@
 package com.vms.backend.vehicle;
 
+import com.vms.backend.driver.DriverAssignment;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +29,24 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID>,
     List<Vehicle> findAllByOwnerIdAndDeletedFalseOrderByVehicleNameAsc(UUID ownerId);
     long countByOwnerIdAndDeletedFalse(UUID ownerId);
     long countByOwnerIdAndDeletedFalseAndStatus(UUID ownerId, VehicleStatus status);
+
+    @Query("""
+        SELECT COUNT(a) FROM DriverAssignment a
+        JOIN a.vehicle v
+        WHERE v.ownerId = :ownerId AND v.deleted = false
+          AND a.endedAt IS NULL
+        """)
+    long countCurrentAssignmentsByOwner(@Param("ownerId") UUID ownerId);
+
+    @Query("""
+        SELECT COUNT(a) FROM DriverAssignment a
+        JOIN a.vehicle v
+        WHERE v.ownerId = :ownerId AND v.deleted = false
+          AND v.status = :status AND a.endedAt IS NULL
+        """)
+    long countCurrentAssignmentsByOwnerAndStatus(
+        @Param("ownerId") UUID ownerId,
+        @Param("status") VehicleStatus status);
 
     @Query("""
         SELECT v FROM Vehicle v

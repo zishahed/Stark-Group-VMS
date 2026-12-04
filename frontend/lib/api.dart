@@ -432,6 +432,115 @@ class FleetSummary {
   );
 }
 
+class Driver {
+  final String id;
+  final String fullName;
+  final String phoneNumber;
+  final String? email;
+  final String licenseNumber;
+  final String licenseType;
+  final DateTime licenseExpiryDate;
+  final DateTime joiningDate;
+  final String assignedDepot;
+  final String driverStatus;
+  final String notes;
+  final bool available;
+  final String? currentAssignmentId;
+  final String? currentVehicleId;
+  final String? currentVehicleName;
+  final String? currentVehicleNumberPlate;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  const Driver({
+    required this.id,
+    required this.fullName,
+    required this.phoneNumber,
+    required this.email,
+    required this.licenseNumber,
+    required this.licenseType,
+    required this.licenseExpiryDate,
+    required this.joiningDate,
+    required this.assignedDepot,
+    required this.driverStatus,
+    required this.notes,
+    required this.available,
+    required this.currentAssignmentId,
+    required this.currentVehicleId,
+    required this.currentVehicleName,
+    required this.currentVehicleNumberPlate,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory Driver.fromJson(Map<String, dynamic> json) => Driver(
+    id: json['id'] as String,
+    fullName: json['fullName'] as String,
+    phoneNumber: json['phoneNumber'] as String,
+    email: json['email'] as String?,
+    licenseNumber: json['licenseNumber'] as String,
+    licenseType: json['licenseType'] as String,
+    licenseExpiryDate: DateTime.parse(json['licenseExpiryDate'] as String),
+    joiningDate: DateTime.parse(json['joiningDate'] as String),
+    assignedDepot: json['assignedDepot'] as String,
+    driverStatus: json['driverStatus'] as String,
+    notes: (json['notes'] as String?) ?? '',
+    available: json['available'] as bool,
+    currentAssignmentId: json['currentAssignmentId'] as String?,
+    currentVehicleId: json['currentVehicleId'] as String?,
+    currentVehicleName: json['currentVehicleName'] as String?,
+    currentVehicleNumberPlate: json['currentVehicleNumberPlate'] as String?,
+    createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? ''),
+    updatedAt: DateTime.tryParse((json['updatedAt'] as String?) ?? ''),
+  );
+}
+
+class DriverAssignment {
+  final String id;
+  final String vehicleId;
+  final String vehicleName;
+  final String vehicleNumberPlate;
+  final String driverId;
+  final String driverName;
+  final String licenseNumber;
+  final DateTime assignedAt;
+  final DateTime? endedAt;
+  final String assignedBy;
+  final String notes;
+  final String? endReason;
+
+  const DriverAssignment({
+    required this.id,
+    required this.vehicleId,
+    required this.vehicleName,
+    required this.vehicleNumberPlate,
+    required this.driverId,
+    required this.driverName,
+    required this.licenseNumber,
+    required this.assignedAt,
+    required this.endedAt,
+    required this.assignedBy,
+    required this.notes,
+    required this.endReason,
+  });
+
+  factory DriverAssignment.fromJson(Map<String, dynamic> json) =>
+      DriverAssignment(
+        id: json['id'] as String,
+        vehicleId: json['vehicleId'] as String,
+        vehicleName: json['vehicleName'] as String,
+        vehicleNumberPlate: json['vehicleNumberPlate'] as String,
+        driverId: json['driverId'] as String,
+        driverName: json['driverName'] as String,
+        licenseNumber: json['licenseNumber'] as String,
+        assignedAt: DateTime.parse(json['assignedAt'] as String),
+        endedAt: DateTime.tryParse((json['endedAt'] as String?) ?? ''),
+        assignedBy: json['assignedBy'] as String,
+        notes: (json['notes'] as String?) ?? '',
+        endReason: json['endReason'] as String?,
+      );
+}
+
 class ApiClient {
   final http.Client _http;
   String? token;
@@ -616,6 +725,7 @@ class ApiClient {
     String? status,
     String? vehicleType,
     String? fuelType,
+    String? assignmentStatus,
     String sortBy = 'createdAt',
     String direction = 'desc',
   }) async {
@@ -629,6 +739,9 @@ class ApiClient {
     if (status != null) parameters['status'] = status;
     if (vehicleType != null) parameters['vehicleType'] = vehicleType;
     if (fuelType != null) parameters['fuelType'] = fuelType;
+    if (assignmentStatus != null) {
+      parameters['assignmentStatus'] = assignmentStatus;
+    }
     final query = Uri(queryParameters: parameters).query;
     final data = await _request('GET', '/api/v1/vehicles?$query');
     return VehiclePage.fromJson(data as Map<String, dynamic>);
@@ -642,6 +755,96 @@ class ApiClient {
   Future<Vehicle> getVehicle(String id) async {
     final data = await _request('GET', '/api/v1/vehicles/$id');
     return Vehicle.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<List<Driver>> listDrivers() async {
+    final data = await _request('GET', '/api/v1/drivers');
+    return (data as List)
+        .map((item) => Driver.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Driver> getDriver(String id) async {
+    final data = await _request('GET', '/api/v1/drivers/$id');
+    return Driver.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<Driver> createDriver(Map<String, dynamic> body) async {
+    final data = await _request('POST', '/api/v1/drivers', body: body);
+    return Driver.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<Driver> updateDriver(String id, Map<String, dynamic> body) async {
+    final data = await _request('PUT', '/api/v1/drivers/$id', body: body);
+    return Driver.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<Driver> changeDriverStatus(String id, String status) async {
+    final data = await _request(
+      'PATCH',
+      '/api/v1/drivers/$id/status',
+      body: {'status': status},
+    );
+    return Driver.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<void> deleteDriver(String id) async {
+    await _request('DELETE', '/api/v1/drivers/$id');
+  }
+
+  Future<List<DriverAssignment>> listDriverAssignments(String driverId) async {
+    final data = await _request('GET', '/api/v1/drivers/$driverId/assignments');
+    return (data as List)
+        .map((item) => DriverAssignment.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<DriverAssignment> assignDriver({
+    required String vehicleId,
+    required String driverId,
+    String notes = '',
+  }) async {
+    final data = await _request(
+      'POST',
+      '/api/v1/vehicles/$vehicleId/assignments',
+      body: {'driverId': driverId, 'notes': notes},
+    );
+    return DriverAssignment.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<List<DriverAssignment>> listVehicleAssignments(
+    String vehicleId,
+  ) async {
+    final data = await _request(
+      'GET',
+      '/api/v1/vehicles/$vehicleId/assignments',
+    );
+    return (data as List)
+        .map((item) => DriverAssignment.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<DriverAssignment?> currentVehicleAssignment(String vehicleId) async {
+    final data = await _request(
+      'GET',
+      '/api/v1/vehicles/$vehicleId/assignments/current',
+    );
+    return data == null
+        ? null
+        : DriverAssignment.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<DriverAssignment> endDriverAssignment({
+    required String assignmentId,
+    String endReason = '',
+    String notes = '',
+  }) async {
+    final data = await _request(
+      'PATCH',
+      '/api/v1/assignments/$assignmentId/end',
+      body: {'endReason': endReason, 'notes': notes},
+    );
+    return DriverAssignment.fromJson(data as Map<String, dynamic>);
   }
 
   Future<List<VehicleDocumentAlert>> getVehicleDocumentAlerts() async {

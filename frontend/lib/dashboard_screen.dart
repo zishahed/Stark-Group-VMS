@@ -9,6 +9,7 @@ import 'api.dart';
 import 'main.dart';
 import 'screens.dart' show VehicleFormDialog;
 import 'maintenance.dart';
+import 'drivers.dart';
 import 'vehicle_documents.dart';
 
 const _pine = Color(0xFF1C3027);
@@ -59,6 +60,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
   bool _drawerOpen = false;
   bool _notificationsInDrawer = false;
   bool _maintenanceModule = false;
+  bool _driversModule = false;
   bool _loading = true;
   bool _alertsLoading = true;
   bool _archiving = false;
@@ -66,6 +68,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
   String? _statusFilter;
   String? _vehicleTypeFilter;
   String? _fuelTypeFilter;
+  String? _assignmentStatusFilter;
   String _sortBy = 'createdAt';
   String _sortDirection = 'desc';
   int _currentPage = 0;
@@ -106,6 +109,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
           status: _statusFilter,
           vehicleType: _vehicleTypeFilter,
           fuelType: _fuelTypeFilter,
+          assignmentStatus: _assignmentStatusFilter,
           sortBy: _sortBy,
           direction: _sortDirection,
         ),
@@ -157,6 +161,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
     String? status,
     String? vehicleType,
     String? fuelType,
+    String? assignmentStatus,
     required String sortBy,
     required String direction,
   }) {
@@ -164,6 +169,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
       _statusFilter = status;
       _vehicleTypeFilter = vehicleType;
       _fuelTypeFilter = fuelType;
+      _assignmentStatusFilter = assignmentStatus;
       _sortBy = sortBy;
       _sortDirection = direction;
     });
@@ -176,12 +182,24 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
       _drawerOpen = true;
       _notificationsInDrawer = false;
       _maintenanceModule = false;
+      _driversModule = false;
     });
   }
 
   void _openMaintenanceModule() {
     setState(() {
       _maintenanceModule = true;
+      _driversModule = false;
+      _drawerOpen = false;
+      _notificationsInDrawer = false;
+      _drawerVehicle = null;
+    });
+  }
+
+  void _openDriversModule() {
+    setState(() {
+      _driversModule = true;
+      _maintenanceModule = false;
       _drawerOpen = false;
       _notificationsInDrawer = false;
       _drawerVehicle = null;
@@ -191,6 +209,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
   void _openVehicleRegistry() {
     setState(() {
       _maintenanceModule = false;
+      _driversModule = false;
       _drawerOpen = false;
       _notificationsInDrawer = false;
     });
@@ -246,7 +265,11 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
       final isOpen = _drawerOpen && _notificationsInDrawer;
       _drawerOpen = !isOpen;
       _notificationsInDrawer = !isOpen;
-      if (!isOpen) _drawerVehicle = null;
+      if (!isOpen) {
+        _drawerVehicle = null;
+        _maintenanceModule = false;
+        _driversModule = false;
+      }
     });
   }
 
@@ -482,8 +505,10 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                               alertCount: _alerts.length,
                               selected: _drawerOpen && _notificationsInDrawer,
                               maintenanceSelected: _maintenanceModule,
+                              driversSelected: _driversModule,
                               onRegistryTap: _openVehicleRegistry,
                               onMaintenanceTap: _openMaintenanceModule,
+                              onDriversTap: _openDriversModule,
                               onNotificationsTap: _toggleNotifications,
                             ),
                           ),
@@ -515,14 +540,17 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                                             loading:
                                                 _loading && _summary == null,
                                           ),
-                                          const SizedBox(height: 14),
-                                          SizedBox(
-                                            height: comingSoonHeight,
-                                            child: _ComingSoonCard(
-                                              loading: _loading,
-                                              onApply: _applyRegistryFilters,
+                                          if (!_maintenanceModule &&
+                                              !_driversModule) ...[
+                                            const SizedBox(height: 14),
+                                            SizedBox(
+                                              height: comingSoonHeight,
+                                              child: _ComingSoonCard(
+                                                loading: _loading,
+                                                onApply: _applyRegistryFilters,
+                                              ),
                                             ),
-                                          ),
+                                          ],
                                         ],
                                       ),
                                     );
@@ -536,9 +564,16 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                                         api: widget.api,
                                         onChanged: _refreshMaintenanceState,
                                       )
+                                    : _driversModule
+                                    ? DriversRegistryScreen(
+                                        api: widget.api,
+                                        onChanged: _refreshMaintenanceState,
+                                      )
                                     : _mainContent(items, layoutWidth),
                               ),
-                              if (showWorkArea && !_maintenanceModule) ...[
+                              if (showWorkArea &&
+                                  !_maintenanceModule &&
+                                  !_driversModule) ...[
                                 SizedBox(width: gutter),
                                 SizedBox(
                                   width: workWidth,
@@ -549,6 +584,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                           ),
                           if (!showWorkArea &&
                               !_maintenanceModule &&
+                              !_driversModule &&
                               _drawerOpen)
                             Positioned(
                               top: 0,
@@ -766,6 +802,7 @@ class _ComingSoonCard extends StatefulWidget {
     String? status,
     String? vehicleType,
     String? fuelType,
+    String? assignmentStatus,
     required String sortBy,
     required String direction,
   })
@@ -781,6 +818,7 @@ class _ComingSoonCardState extends State<_ComingSoonCard> {
   String _status = '';
   String _vehicleType = '';
   String _fuelType = '';
+  String _assignmentStatus = '';
   String _sortBy = 'createdAt';
   String _direction = 'desc';
   Timer? _applyTimer;
@@ -810,6 +848,7 @@ class _ComingSoonCardState extends State<_ComingSoonCard> {
       status: _status.isEmpty ? null : _status,
       vehicleType: _vehicleType.isEmpty ? null : _vehicleType,
       fuelType: _fuelType.isEmpty ? null : _fuelType,
+      assignmentStatus: _assignmentStatus.isEmpty ? null : _assignmentStatus,
       sortBy: _sortBy,
       direction: _direction,
     );
@@ -822,6 +861,7 @@ class _ComingSoonCardState extends State<_ComingSoonCard> {
       _status = '';
       _vehicleType = '';
       _fuelType = '';
+      _assignmentStatus = '';
       _sortBy = 'createdAt';
       _direction = 'desc';
     });
@@ -1046,6 +1086,24 @@ class _ComingSoonCardState extends State<_ComingSoonCard> {
               ],
               onChanged: (value) =>
                   _updateAndScheduleApply(() => _fuelType = value ?? ''),
+            ),
+            const SizedBox(height: 9),
+            _dropdown(
+              value: _assignmentStatus,
+              items: const [
+                DropdownMenuItem(
+                  value: '',
+                  child: Text('All assignment statuses'),
+                ),
+                DropdownMenuItem(value: 'ASSIGNED', child: Text('Assigned')),
+                DropdownMenuItem(
+                  value: 'UNASSIGNED',
+                  child: Text('Unassigned'),
+                ),
+              ],
+              onChanged: (value) => _updateAndScheduleApply(
+                () => _assignmentStatus = value ?? '',
+              ),
             ),
             const SizedBox(height: 13),
             const Divider(height: 1, color: _border),
@@ -2430,8 +2488,10 @@ class _NotificationsCard extends StatefulWidget {
   final int alertCount;
   final bool selected;
   final bool maintenanceSelected;
+  final bool driversSelected;
   final VoidCallback onRegistryTap;
   final VoidCallback onMaintenanceTap;
+  final VoidCallback onDriversTap;
   final VoidCallback onNotificationsTap;
 
   const _NotificationsCard({
@@ -2439,8 +2499,10 @@ class _NotificationsCard extends StatefulWidget {
     required this.alertCount,
     required this.selected,
     required this.maintenanceSelected,
+    required this.driversSelected,
     required this.onRegistryTap,
     required this.onMaintenanceTap,
+    required this.onDriversTap,
     required this.onNotificationsTap,
   });
 
@@ -2506,7 +2568,7 @@ class _NotificationsCardState extends State<_NotificationsCard> {
         _moduleAction(
           tooltip: 'Vehicle registry',
           icon: Icons.directions_car_filled_outlined,
-          selected: !widget.maintenanceSelected,
+          selected: !widget.maintenanceSelected && !widget.driversSelected,
           onPressed: widget.onRegistryTap,
         ),
         const SizedBox(width: 4),
@@ -2515,6 +2577,13 @@ class _NotificationsCardState extends State<_NotificationsCard> {
           icon: Icons.handyman_outlined,
           selected: widget.maintenanceSelected,
           onPressed: widget.onMaintenanceTap,
+        ),
+        const SizedBox(width: 4),
+        _moduleAction(
+          tooltip: 'Drivers',
+          icon: Icons.badge_outlined,
+          selected: widget.driversSelected,
+          onPressed: widget.onDriversTap,
         ),
         const SizedBox(width: 4),
         if (item != null)

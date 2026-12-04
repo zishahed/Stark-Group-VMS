@@ -113,7 +113,31 @@ class VehicleListServiceTest {
     }
 
     @Test
-    void reportsAssignmentFilterAsUnavailableWithoutAssignmentModule() {
+    void acceptsSupportedAssignmentStatusFilters() {
+        when(vehicles.findAll(
+                any(Specification.class),
+                any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
+
+        service.list(
+            jwt,
+            0,
+            10,
+            "",
+            null,
+            null,
+            null,
+            "assigned",
+            "createdAt",
+            "desc");
+
+        verify(vehicles).findAll(
+            any(Specification.class),
+            any(Pageable.class));
+    }
+
+    @Test
+    void rejectsUnsupportedAssignmentStatusFilters() {
         ResponseStatusException exception = assertThrows(
             ResponseStatusException.class,
             () -> service.list(
@@ -124,7 +148,7 @@ class VehicleListServiceTest {
                 null,
                 null,
                 null,
-                "ASSIGNED",
+                "UNAVAILABLE",
                 "createdAt",
                 "desc"));
 
