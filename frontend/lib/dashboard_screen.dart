@@ -56,6 +56,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
   List<VehicleDocumentAlert> _alerts = const [];
   Vehicle? _drawerVehicle;
   bool _drawerOpen = false;
+  bool _notificationsInDrawer = false;
   bool _loading = true;
   bool _alertsLoading = true;
   bool _archiving = false;
@@ -85,6 +86,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
       _alertsLoading = true;
       _selectedIds.clear();
       _drawerOpen = false;
+      _notificationsInDrawer = false;
     });
     unawaited(_reloadAlerts(generation));
     try {
@@ -143,11 +145,72 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
     setState(() {
       _drawerVehicle = vehicle;
       _drawerOpen = true;
+      _notificationsInDrawer = false;
     });
   }
 
   void _closeVehicle() {
-    setState(() => _drawerOpen = false);
+    setState(() {
+      _drawerOpen = false;
+      _notificationsInDrawer = false;
+    });
+  }
+
+  void _toggleNotifications() {
+    setState(() {
+      final isOpen = _drawerOpen && _notificationsInDrawer;
+      _drawerOpen = !isOpen;
+      _notificationsInDrawer = !isOpen;
+      if (!isOpen) _drawerVehicle = null;
+    });
+  }
+
+  Widget _drawerContent() {
+    if (_notificationsInDrawer) {
+      return _VehicleDocumentAlertsDrawer(
+        key: const ValueKey('vehicle-document-alerts'),
+        alerts: _alerts,
+        loading: _alertsLoading,
+        onClose: _closeVehicle,
+      );
+    }
+
+    final vehicle = _drawerVehicle;
+    if (vehicle == null) {
+      return const _EmptyVehicleDetailsDrawer(key: ValueKey('blank-workspace'));
+    }
+
+    return _VehicleDetailsDrawer(
+      key: ValueKey(vehicle.id),
+      api: widget.api,
+      vehicle: vehicle,
+      onClose: _closeVehicle,
+      onEdit: _archiving ? null : () => _editVehicle(vehicle),
+      onArchive: _archiving ? null : () => _archive([vehicle]),
+    );
+  }
+
+  Widget _animatedDrawerContent() {
+    return ClipRect(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 260),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: _drawerOpen
+            ? TweenAnimationBuilder<double>(
+                key: const ValueKey('open-drawer'),
+                tween: Tween(begin: 1, end: 0),
+                duration: const Duration(milliseconds: 380),
+                curve: Curves.easeOutCubic,
+                builder: (context, progress, child) => Transform.translate(
+                  offset: Offset(-progress * 38, 0),
+                  child: Opacity(opacity: 1 - progress, child: child),
+                ),
+                child: _drawerContent(),
+              )
+            : _drawerContent(),
+      ),
+    );
   }
 
   void _toggleSelection(String id, bool selected) {
@@ -330,8 +393,9 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                             alignment: Alignment.centerRight,
                             child: _NotificationsCard(
                               key: _notificationKey,
-                              alerts: _alerts,
-                              loading: _alertsLoading,
+                              alertCount: _alerts.length,
+                              selected: _drawerOpen && _notificationsInDrawer,
+                              onNotificationsTap: _toggleNotifications,
                             ),
                           ),
                         ),
@@ -339,91 +403,64 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                     ),
                     const SizedBox(height: 14),
                     Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      child: Stack(
                         children: [
-                          SizedBox(
-                            width: sidebarWidth,
-                            child: LayoutBuilder(
-                              builder: (context, sidebarConstraints) {
-                                final comingSoonHeight = math.max(
-                                  180.0,
-                                  sidebarConstraints.maxHeight - 330,
-                                );
-                                return SingleChildScrollView(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      _DashboardSidebar(
-                                        summary: _summary,
-                                        loading: _loading && _summary == null,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                width: sidebarWidth,
+                                child: LayoutBuilder(
+                                  builder: (context, sidebarConstraints) {
+                                    final comingSoonHeight = math.max(
+                                      180.0,
+                                      sidebarConstraints.maxHeight - 330,
+                                    );
+                                    return SingleChildScrollView(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          _DashboardSidebar(
+                                            summary: _summary,
+                                            loading:
+                                                _loading && _summary == null,
+                                          ),
+                                          const SizedBox(height: 14),
+                                          SizedBox(
+                                            height: comingSoonHeight,
+                                            child: const _ComingSoonCard(),
+                                          ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 14),
-                                      SizedBox(
-                                        height: comingSoonHeight,
-                                        child: const _ComingSoonCard(),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          SizedBox(width: gutter),
-                          Expanded(child: _mainContent(items, layoutWidth)),
-                          if (showWorkArea) ...[
-                            SizedBox(width: gutter),
-                            SizedBox(
-                              width: workWidth,
-                              child: ClipRect(
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 260),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  child: _drawerOpen && _drawerVehicle != null
-                                      ? TweenAnimationBuilder<double>(
-                                          key: ValueKey(
-                                            'drawer-${_drawerVehicle!.id}',
-                                          ),
-                                          tween: Tween(begin: 1, end: 0),
-                                          duration: const Duration(
-                                            milliseconds: 380,
-                                          ),
-                                          curve: Curves.easeOutCubic,
-                                          builder: (context, progress, child) {
-                                            return Transform.translate(
-                                              offset: Offset(-progress * 38, 0),
-                                              child: Opacity(
-                                                opacity: 1 - progress,
-                                                child: child,
-                                              ),
-                                            );
-                                          },
-                                          child: _VehicleDetailsDrawer(
-                                            key: ValueKey(_drawerVehicle!.id),
-                                            api: widget.api,
-                                            vehicle: _drawerVehicle!,
-                                            onClose: _closeVehicle,
-                                            onEdit: _archiving
-                                                ? null
-                                                : () => _editVehicle(
-                                                    _drawerVehicle,
-                                                  ),
-                                            onArchive: _archiving
-                                                ? null
-                                                : () => _archive([
-                                                    _drawerVehicle!,
-                                                  ]),
-                                          ),
-                                        )
-                                      : const _EmptyVehicleDetailsDrawer(
-                                          key: ValueKey('blank-workspace'),
-                                        ),
+                                    );
+                                  },
                                 ),
                               ),
+                              SizedBox(width: gutter),
+                              Expanded(child: _mainContent(items, layoutWidth)),
+                              if (showWorkArea) ...[
+                                SizedBox(width: gutter),
+                                SizedBox(
+                                  width: workWidth,
+                                  child: _animatedDrawerContent(),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (!showWorkArea && _drawerOpen)
+                            Positioned(
+                              top: 0,
+                              right: 0,
+                              bottom: 0,
+                              width: math.min(400.0, layoutWidth * .92),
+                              child: Material(
+                                color: Colors.transparent,
+                                elevation: 18,
+                                shadowColor: _pine.withValues(alpha: .18),
+                                child: _animatedDrawerContent(),
+                              ),
                             ),
-                          ],
                         ],
                       ),
                     ),
@@ -1406,6 +1443,180 @@ class _Pagination extends StatelessWidget {
   }
 }
 
+class _VehicleDocumentAlertsDrawer extends StatelessWidget {
+  final List<VehicleDocumentAlert> alerts;
+  final bool loading;
+  final VoidCallback onClose;
+
+  const _VehicleDocumentAlertsDrawer({
+    super.key,
+    required this.alerts,
+    required this.loading,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: _border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: const Color(0xFFF0F6F1),
+            padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Vehicle document alerts',
+                    style: TextStyle(
+                      color: _pine,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                if (alerts.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: .1),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${alerts.length}',
+                      style: const TextStyle(
+                        color: accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 4),
+                IconButton(
+                  onPressed: onClose,
+                  tooltip: 'Close notifications',
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: loading && alerts.isEmpty
+                ? const Center(
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : alerts.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.notifications_none_rounded,
+                            color: _muted,
+                            size: 38,
+                          ),
+                          SizedBox(height: 12),
+                          Text(
+                            'No vehicle document alerts.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: _muted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    itemCount: alerts.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final alert = alerts[index];
+                      final expired = alert.type == 'DOCUMENT_EXPIRED';
+                      final missing = alert.type == 'DOCUMENT_MISSING';
+                      final color = expired || missing
+                          ? const Color(0xFFB3261E)
+                          : const Color(0xFFB56B00);
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: .055),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: color.withValues(alpha: .16),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              expired
+                                  ? Icons.error_outline_rounded
+                                  : missing
+                                  ? Icons.upload_file_outlined
+                                  : Icons.schedule_outlined,
+                              color: color,
+                              size: 21,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    alert.message,
+                                    style: const TextStyle(
+                                      color: _pine,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    '${alert.vehicleName} · ${alert.numberPlate}',
+                                    style: const TextStyle(
+                                      color: _muted,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _EmptyVehicleDetailsDrawer extends StatelessWidget {
   const _EmptyVehicleDetailsDrawer({super.key});
 
@@ -1759,22 +1970,21 @@ class _ProfileSignOutBarState extends State<_ProfileSignOutBar> {
 }
 
 class _LocalNotification {
-  final int id;
   final String message;
   final bool isError;
-  final DateTime createdAt;
-  _LocalNotification(this.id, this.message, this.isError)
-    : createdAt = DateTime.now();
+  const _LocalNotification(this.message, this.isError);
 }
 
 class _NotificationsCard extends StatefulWidget {
-  final List<VehicleDocumentAlert> alerts;
-  final bool loading;
+  final int alertCount;
+  final bool selected;
+  final VoidCallback onNotificationsTap;
 
   const _NotificationsCard({
     super.key,
-    required this.alerts,
-    required this.loading,
+    required this.alertCount,
+    required this.selected,
+    required this.onNotificationsTap,
   });
 
   @override
@@ -1784,12 +1994,11 @@ class _NotificationsCard extends StatefulWidget {
 class _NotificationsCardState extends State<_NotificationsCard> {
   _LocalNotification? _current;
   Timer? _autoHideTimer;
-  int _nextId = 0;
 
   void addNotification(String message, {bool isError = false}) {
     _autoHideTimer?.cancel();
     setState(() {
-      _current = _LocalNotification(++_nextId, message, isError);
+      _current = _LocalNotification(message, isError);
     });
     _autoHideTimer = Timer(const Duration(seconds: 4), _dismiss);
   }
@@ -1798,123 +2007,6 @@ class _NotificationsCardState extends State<_NotificationsCard> {
     _autoHideTimer?.cancel();
     if (!mounted || _current == null) return;
     setState(() => _current = null);
-  }
-
-  void _showAlerts() {
-    unawaited(
-      Future<void>.delayed(Duration.zero, () {
-        if (!mounted) return;
-        final screen = MediaQuery.sizeOf(context);
-        showDialog<void>(
-          context: context,
-          builder: (dialogContext) => Dialog(
-            backgroundColor: Colors.white,
-            child: SizedBox(
-              width: math.min(520.0, math.max(0.0, screen.width - 48)),
-              height: math.min(520.0, math.max(0.0, screen.height - 48)),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Vehicle document alerts',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (widget.alerts.isNotEmpty)
-                          Text(
-                            '${widget.alerts.length}',
-                            style: const TextStyle(
-                              color: _muted,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        IconButton(
-                          tooltip: 'Close notifications',
-                          onPressed: () => Navigator.pop(dialogContext),
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  Expanded(
-                    child: widget.loading && widget.alerts.isEmpty
-                        ? const Center(
-                            child: SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        : widget.alerts.isEmpty
-                        ? const Center(
-                            child: Text('No vehicle document alerts.'),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            itemCount: widget.alerts.length,
-                            separatorBuilder: (context, index) =>
-                                const Divider(height: 1),
-                            itemBuilder: (context, index) {
-                              final alert = widget.alerts[index];
-                              final expired = alert.type == 'DOCUMENT_EXPIRED';
-                              final missing = alert.type == 'DOCUMENT_MISSING';
-                              final color = expired || missing
-                                  ? const Color(0xFFB3261E)
-                                  : const Color(0xFFB56B00);
-                              return ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 4,
-                                ),
-                                leading: Icon(
-                                  expired
-                                      ? Icons.error_outline
-                                      : missing
-                                      ? Icons.upload_file_outlined
-                                      : Icons.schedule_outlined,
-                                  color: color,
-                                ),
-                                title: Text(
-                                  alert.message,
-                                  style: const TextStyle(fontSize: 14),
-                                ),
-                                subtitle: Text(
-                                  '${alert.vehicleName} · ${alert.numberPlate}',
-                                  style: const TextStyle(
-                                    color: _muted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 16, 12),
-                      child: TextButton(
-                        onPressed: () => Navigator.pop(dialogContext),
-                        child: const Text('Close'),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }),
-    );
   }
 
   @override
@@ -1930,58 +2022,12 @@ class _NotificationsCardState extends State<_NotificationsCard> {
 
     return Row(
       children: [
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Semantics(
-              button: true,
-              label: 'Vehicle document alerts',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _showAlerts,
-                child: const SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Center(child: Icon(Icons.notifications_none_rounded)),
-                ),
-              ),
-            ),
-            if (widget.alerts.isNotEmpty)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: IgnorePointer(
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 18),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 2,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: accent,
-                      shape: BoxShape.rectangle,
-                      borderRadius: BorderRadius.all(Radius.circular(10)),
-                    ),
-                    child: Text(
-                      widget.alerts.length > 99
-                          ? '99+'
-                          : '${widget.alerts.length}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(width: 8),
-        if (item != null) ...[
-          const SizedBox(width: 8),
-          Flexible(
+        _ReservedActionSlot(icon: Icons.tune_rounded),
+        const SizedBox(width: 4),
+        _ReservedActionSlot(icon: Icons.more_horiz_rounded),
+        const SizedBox(width: 4),
+        if (item != null)
+          Expanded(
             child: Tooltip(
               message: 'Click to dismiss',
               child: FilledButton.tonal(
@@ -2033,9 +2079,89 @@ class _NotificationsCardState extends State<_NotificationsCard> {
                 ),
               ),
             ),
-          ),
-        ],
+          )
+        else
+          const Spacer(),
+        const SizedBox(width: 4),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            IconButton(
+              onPressed: widget.onNotificationsTap,
+              tooltip: widget.selected
+                  ? 'Close vehicle document alerts'
+                  : 'Vehicle document alerts',
+              style: IconButton.styleFrom(
+                foregroundColor: widget.selected ? Colors.white : _pine,
+                backgroundColor: widget.selected ? forest : Colors.white,
+                hoverColor: forest.withValues(alpha: .10),
+                highlightColor: forest.withValues(alpha: .20),
+                fixedSize: const Size.square(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  side: BorderSide(color: widget.selected ? forest : _border),
+                ),
+              ),
+              icon: Icon(
+                widget.selected
+                    ? Icons.notifications_active_outlined
+                    : Icons.notifications_none_rounded,
+              ),
+            ),
+            if (widget.alertCount > 0)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 18),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 2,
+                    ),
+                    decoration: const BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.rectangle,
+                      borderRadius: BorderRadius.all(Radius.circular(10)),
+                    ),
+                    child: Text(
+                      widget.alertCount > 99 ? '99+' : '${widget.alertCount}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ],
+    );
+  }
+}
+
+class _ReservedActionSlot extends StatelessWidget {
+  final IconData icon;
+
+  const _ReservedActionSlot({required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: null,
+      tooltip: 'Reserved for a future action',
+      style: IconButton.styleFrom(
+        disabledForegroundColor: _muted.withValues(alpha: .45),
+        fixedSize: const Size.square(40),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+          side: BorderSide(color: _border.withValues(alpha: .7)),
+        ),
+      ),
+      icon: Icon(icon, size: 19),
     );
   }
 }
