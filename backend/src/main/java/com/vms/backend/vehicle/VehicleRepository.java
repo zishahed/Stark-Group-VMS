@@ -1,6 +1,7 @@
 package com.vms.backend.vehicle;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -12,6 +13,7 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     boolean existsByNumberPlateAndDeletedFalse(String plate);
     boolean existsByNumberPlateAndDeletedFalseAndIdNot(String plate, UUID id);
     Optional<Vehicle> findByIdAndOwnerIdAndDeletedFalse(UUID id, UUID ownerId);
+    List<Vehicle> findAllByOwnerIdAndDeletedFalseOrderByVehicleNameAsc(UUID ownerId);
     long countByOwnerIdAndDeletedFalse(UUID ownerId);
     long countByOwnerIdAndDeletedFalseAndStatus(UUID ownerId, VehicleStatus status);
 

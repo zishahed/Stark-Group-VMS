@@ -197,6 +197,48 @@ class VehicleDocument {
       );
 }
 
+class VehicleDocumentAlert {
+  final String id;
+  final String type;
+  final String vehicleId;
+  final String vehicleName;
+  final String numberPlate;
+  final VehicleDocumentType documentType;
+  final String documentName;
+  final DateTime? expiryDate;
+  final int? daysUntilExpiry;
+  final String message;
+
+  const VehicleDocumentAlert({
+    required this.id,
+    required this.type,
+    required this.vehicleId,
+    required this.vehicleName,
+    required this.numberPlate,
+    required this.documentType,
+    required this.documentName,
+    required this.expiryDate,
+    required this.daysUntilExpiry,
+    required this.message,
+  });
+
+  factory VehicleDocumentAlert.fromJson(Map<String, dynamic> json) =>
+      VehicleDocumentAlert(
+        id: json['id'] as String,
+        type: json['type'] as String,
+        vehicleId: json['vehicleId'] as String,
+        vehicleName: json['vehicleName'] as String,
+        numberPlate: json['numberPlate'] as String,
+        documentType: VehicleDocumentType.fromApi(
+          json['documentType'] as String,
+        ),
+        documentName: json['documentName'] as String,
+        expiryDate: DateTime.tryParse((json['expiryDate'] as String?) ?? ''),
+        daysUntilExpiry: json['daysUntilExpiry'] as int?,
+        message: json['message'] as String,
+      );
+}
+
 class FleetSummary {
   final int total, active, available, assigned, maintenance, inactive;
   const FleetSummary({
@@ -336,6 +378,15 @@ class ApiClient {
   Future<FleetSummary> getFleetSummary() async {
     final data = await _request('GET', '/api/v1/vehicles/summary');
     return FleetSummary.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<List<VehicleDocumentAlert>> getVehicleDocumentAlerts() async {
+    final data = await _request('GET', '/api/v1/notifications');
+    return (data as List)
+        .map(
+          (item) => VehicleDocumentAlert.fromJson(item as Map<String, dynamic>),
+        )
+        .toList();
   }
 
   Future<Vehicle> createVehicle(Map<String, dynamic> body) async {

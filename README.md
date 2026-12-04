@@ -125,6 +125,7 @@ All vehicle routes require `Authorization: Bearer <token>`.
 | POST | `/api/v1/auth/register` | New account + token | 201 |
 | POST | `/api/v1/auth/login` | Obtain token | 200 |
 | GET | `/api/v1/vehicles?page=0&size=10&search=...` | User's active vehicles, paginated | 200 |
+| GET | `/api/v1/notifications` | Current vehicle-document alerts for the signed-in user | 200 |
 | GET | `/api/v1/vehicles/{uuid}` | One owned, active vehicle | 200 |
 | POST | `/api/v1/vehicles` | Register vehicle | 201 |
 | PUT | `/api/v1/vehicles/{uuid}` | Replace vehicle fields | 200 |
@@ -144,6 +145,13 @@ same type archives its predecessor and lists both versions in document history.
 Renewals are matched by document type and name, allowing multiple named `OTHER`
 documents. Files are validated by their binary signature as well as filename
 extension.
+
+The notifications endpoint derives alerts on request from active vehicles and
+current document versions. Registration, insurance, tax token, and fitness
+certificate are required for every vehicle; route permits are optional.
+Expired documents and documents expiring within 30 days are included. Alerts
+are refreshed at login and when the dashboard is refreshed; no scheduled
+background process is required.
 
 Register JSON:
 

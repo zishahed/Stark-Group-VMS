@@ -53,9 +53,11 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
   final Set<String> _selectedIds = <String>{};
   VehiclePage? _listing;
   FleetSummary? _summary;
+  List<VehicleDocumentAlert> _alerts = const [];
   Vehicle? _drawerVehicle;
   bool _drawerOpen = false;
   bool _loading = true;
+  bool _alertsLoading = true;
   bool _archiving = false;
   String _appliedSearch = '';
   int _currentPage = 0;
@@ -80,9 +82,11 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
     setState(() {
       _currentPage = requestedPage;
       _loading = true;
+      _alertsLoading = true;
       _selectedIds.clear();
       _drawerOpen = false;
     });
+    unawaited(_reloadAlerts(generation));
     try {
       // The summary is fleet-wide, not derived from the visible vehicles.
       final results = await Future.wait<Object>([
@@ -112,6 +116,21 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
       if (!mounted || generation != _loadGeneration) return;
       setState(() => _loading = false);
       _notify('Unable to load vehicles: $error', isError: true);
+    }
+  }
+
+  Future<void> _reloadAlerts(int generation) async {
+    try {
+      final alerts = await widget.api.getVehicleDocumentAlerts();
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _alerts = alerts;
+        _alertsLoading = false;
+      });
+    } catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _alertsLoading = false);
+      _notify('Unable to load document alerts: $error', isError: true);
     }
   }
 
@@ -309,7 +328,11 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                           width: showWorkArea ? workWidth : 280,
                           child: Align(
                             alignment: Alignment.centerRight,
-                            child: _NotificationsCard(key: _notificationKey),
+                            child: _NotificationsCard(
+                              key: _notificationKey,
+                              alerts: _alerts,
+                              loading: _alertsLoading,
+                            ),
                           ),
                         ),
                       ],
@@ -321,16 +344,30 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
                         children: [
                           SizedBox(
                             width: sidebarWidth,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _DashboardSidebar(
-                                  summary: _summary,
-                                  loading: _loading && _summary == null,
-                                ),
-                                const SizedBox(height: 14),
-                                const Expanded(child: _ComingSoonCard()),
-                              ],
+                            child: LayoutBuilder(
+                              builder: (context, sidebarConstraints) {
+                                final comingSoonHeight = math.max(
+                                  180.0,
+                                  sidebarConstraints.maxHeight - 330,
+                                );
+                                return SingleChildScrollView(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      _DashboardSidebar(
+                                        summary: _summary,
+                                        loading: _loading && _summary == null,
+                                      ),
+                                      const SizedBox(height: 14),
+                                      SizedBox(
+                                        height: comingSoonHeight,
+                                        child: const _ComingSoonCard(),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
                           ),
                           SizedBox(width: gutter),
@@ -1730,10 +1767,15 @@ class _LocalNotification {
     : createdAt = DateTime.now();
 }
 
-/// Notifications are stored only in Flutter memory and never sent to Neon.
-/// Floating-style tonal button notification stored only in Flutter memory.
 class _NotificationsCard extends StatefulWidget {
-  const _NotificationsCard({super.key});
+  final List<VehicleDocumentAlert> alerts;
+  final bool loading;
+
+  const _NotificationsCard({
+    super.key,
+    required this.alerts,
+    required this.loading,
+  });
 
   @override
   State<_NotificationsCard> createState() => _NotificationsCardState();
@@ -1758,6 +1800,123 @@ class _NotificationsCardState extends State<_NotificationsCard> {
     setState(() => _current = null);
   }
 
+  void _showAlerts() {
+    unawaited(
+      Future<void>.delayed(Duration.zero, () {
+        if (!mounted) return;
+        final screen = MediaQuery.sizeOf(context);
+        showDialog<void>(
+          context: context,
+          builder: (dialogContext) => Dialog(
+            backgroundColor: Colors.white,
+            child: SizedBox(
+              width: math.min(520.0, math.max(0.0, screen.width - 48)),
+              height: math.min(520.0, math.max(0.0, screen.height - 48)),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Vehicle document alerts',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (widget.alerts.isNotEmpty)
+                          Text(
+                            '${widget.alerts.length}',
+                            style: const TextStyle(
+                              color: _muted,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        IconButton(
+                          tooltip: 'Close notifications',
+                          onPressed: () => Navigator.pop(dialogContext),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: widget.loading && widget.alerts.isEmpty
+                        ? const Center(
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : widget.alerts.isEmpty
+                        ? const Center(
+                            child: Text('No vehicle document alerts.'),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            itemCount: widget.alerts.length,
+                            separatorBuilder: (context, index) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final alert = widget.alerts[index];
+                              final expired = alert.type == 'DOCUMENT_EXPIRED';
+                              final missing = alert.type == 'DOCUMENT_MISSING';
+                              final color = expired || missing
+                                  ? const Color(0xFFB3261E)
+                                  : const Color(0xFFB56B00);
+                              return ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 4,
+                                ),
+                                leading: Icon(
+                                  expired
+                                      ? Icons.error_outline
+                                      : missing
+                                      ? Icons.upload_file_outlined
+                                      : Icons.schedule_outlined,
+                                  color: color,
+                                ),
+                                title: Text(
+                                  alert.message,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                                subtitle: Text(
+                                  '${alert.vehicleName} · ${alert.numberPlate}',
+                                  style: const TextStyle(
+                                    color: _muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 16, 12),
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        child: const Text('Close'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
   @override
   void dispose() {
     _autoHideTimer?.cancel();
@@ -1769,25 +1928,61 @@ class _NotificationsCardState extends State<_NotificationsCard> {
     final item = _current;
     final tint = item != null && item.isError ? accent : forest;
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      reverseDuration: const Duration(milliseconds: 220),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, animation) {
-        final slide = Tween<Offset>(
-          begin: const Offset(0.18, 0),
-          end: Offset.zero,
-        ).animate(animation);
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(position: slide, child: child),
-        );
-      },
-      child: item == null
-          ? const SizedBox.shrink(key: ValueKey('no-notification'))
-          : Tooltip(
-              key: ValueKey(item.id),
+    return Row(
+      children: [
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Semantics(
+              button: true,
+              label: 'Vehicle document alerts',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _showAlerts,
+                child: const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(child: Icon(Icons.notifications_none_rounded)),
+                ),
+              ),
+            ),
+            if (widget.alerts.isNotEmpty)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 18),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 2,
+                    ),
+                    decoration: const BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.rectangle,
+                      borderRadius: BorderRadius.all(Radius.circular(10)),
+                    ),
+                    child: Text(
+                      widget.alerts.length > 99
+                          ? '99+'
+                          : '${widget.alerts.length}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(width: 8),
+        if (item != null) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            child: Tooltip(
               message: 'Click to dismiss',
               child: FilledButton.tonal(
                 onPressed: _dismiss,
@@ -1797,8 +1992,8 @@ class _NotificationsCardState extends State<_NotificationsCard> {
                   elevation: 3,
                   shadowColor: _pine.withValues(alpha: .10),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 16,
+                    horizontal: 12,
+                    vertical: 12,
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(50),
@@ -1817,27 +2012,30 @@ class _NotificationsCardState extends State<_NotificationsCard> {
                           ? Icons.error_outline_rounded
                           : Icons.check_circle_outline_rounded,
                       color: tint,
-                      size: 22,
+                      size: 20,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         item.message,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                           height: 1.3,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    const Icon(Icons.close_rounded, size: 18, color: _muted),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.close_rounded, size: 16, color: _muted),
                   ],
                 ),
               ),
             ),
+          ),
+        ],
+      ],
     );
   }
 }

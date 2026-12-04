@@ -33,4 +33,12 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
         UUID vehicleId,
         DocumentType documentType,
         String documentName);
+
+    @Query("""
+        SELECT d FROM VehicleDocument d
+        JOIN FETCH d.vehicle v
+        WHERE v.ownerId = :ownerId AND v.deleted = false
+          AND d.current = true AND d.deleted = false
+        """)
+    List<VehicleDocument> findCurrentByOwnerId(@Param("ownerId") UUID ownerId);
 }
