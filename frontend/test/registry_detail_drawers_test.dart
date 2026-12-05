@@ -375,6 +375,83 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('vehicle drawer close button dismisses the details pane', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final api = ApiClient(
+      httpClient: MockClient((request) async {
+        final path = request.url.path;
+        if (path == '/api/v1/vehicles/summary') {
+          return http.Response(
+            jsonEncode({
+              'total': 1,
+              'active': 1,
+              'available': 0,
+              'assigned': 1,
+              'maintenance': 0,
+              'inactive': 0,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (path == '/api/v1/notifications' ||
+            path == '/api/v1/vehicles/vehicle-id/documents' ||
+            path == '/api/v1/vehicles/vehicle-id/maintenance') {
+          return http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (path == '/api/v1/vehicles') {
+          return http.Response(
+            jsonEncode({
+              'items': [_vehicleJson()],
+              'total': 1,
+              'page': 0,
+              'size': 9,
+              'totalPages': 1,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (path == '/api/v1/vehicles/vehicle-id/assignments/current') {
+          return http.Response('', 404);
+        }
+        return http.Response('', 404);
+      }),
+    );
+    addTearDown(api.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FleetDashboardScreen(
+          api: api,
+          session: const AuthSession('token', 'Test User', 'test@example.com'),
+          onLogout: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Executive SUV 01').first);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Close details'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close details'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Close details'), findsNothing);
+    expect(find.text('Click on a vehicle to show details'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('driver registry opens a styled profile detail pane', (
     tester,
   ) async {

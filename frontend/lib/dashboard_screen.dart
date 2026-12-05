@@ -239,6 +239,7 @@ class _FleetDashboardScreenState extends State<FleetDashboardScreen> {
     setState(() {
       _drawerOpen = false;
       _notificationsInDrawer = false;
+      _drawerVehicle = null;
     });
   }
 
@@ -2925,13 +2926,8 @@ class _NotificationsCardState extends State<_NotificationsCard> {
               ),
             ),
           )
-        else ...[
-          _ReservedActionSlot(icon: Icons.tune_rounded),
-          const SizedBox(width: 4),
-          _ReservedActionSlot(icon: Icons.more_horiz_rounded),
-          const SizedBox(width: 4),
+        else
           const Spacer(),
-        ],
         const SizedBox(width: 4),
         Stack(
           clipBehavior: Clip.none,
@@ -2989,29 +2985,6 @@ class _NotificationsCardState extends State<_NotificationsCard> {
           ],
         ),
       ],
-    );
-  }
-}
-
-class _ReservedActionSlot extends StatelessWidget {
-  final IconData icon;
-
-  const _ReservedActionSlot({required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      onPressed: null,
-      tooltip: 'Reserved for a future action',
-      style: IconButton.styleFrom(
-        disabledForegroundColor: _muted.withValues(alpha: .45),
-        fixedSize: const Size.square(40),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(13),
-          side: BorderSide(color: _border.withValues(alpha: .7)),
-        ),
-      ),
-      icon: Icon(icon, size: 19),
     );
   }
 }
